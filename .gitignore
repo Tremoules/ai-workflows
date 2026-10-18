@@ -1,0 +1,22 @@
+# Operating system metadata.
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# LaTeX build intermediates; keep .tex, .bib, .cls, and the root reference PDFs.
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+/project_proposal/*.pdf
+
+# Local temporary files and credentials should not enter source history.
+/tmp/
+.env
+.env.*
+!.env.example

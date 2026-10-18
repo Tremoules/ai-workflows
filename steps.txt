@@ -1,0 +1,35 @@
+1. Ollama
+
+Site: https://ollama.com/download/windows
+Commands:
+    irm https://ollama.com/install.ps1 | iex
+    ---
+    ollama --version
+    ---
+    ollama pull qwen3:4b-instruct
+    ---
+    $body = @{
+        model      = "qwen3:4b-instruct"
+        prompt     = "Summarize in one sentence: A sequential workflow executes one task at a time, respecting dependencies."
+        stream     = $false
+        keep_alive = "10m"
+        options    = @{
+            temperature = 0
+            num_ctx     = 4096
+            num_predict = 128
+        }
+    } | ConvertTo-Json -Depth 4
+
+    $result = Invoke-RestMethod -Uri "http://localhost:11434/api/generate" -Method Post -ContentType "application/json" -Body $body
+
+    $result.response
+    ---
+    ollama ps
+
+2. Go
+
+Site: https://go.dev/dl/
+Download and verify version "go version"
+
+Initialize the go module:
+    go mod init ai_workflows

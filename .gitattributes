@@ -1,0 +1,6 @@
+# Keep source and documentation consistent across Windows, Linux, and macOS.
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary

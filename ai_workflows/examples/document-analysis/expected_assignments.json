@@ -1,0 +1,10 @@
+{
+  "assignments": [
+    { "document_id": "doc01", "topic_id": "renewable_energy" },
+    { "document_id": "doc02", "topic_id": "computer_networks" },
+    { "document_id": "doc03", "topic_id": "human_biology" },
+    { "document_id": "doc04", "topic_id": "renewable_energy" },
+    { "document_id": "doc05", "topic_id": "computer_networks" },
+    { "document_id": "doc06", "topic_id": "human_biology" }
+  ]
+}

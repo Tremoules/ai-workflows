@@ -1,0 +1,57 @@
+# AI Workflows
+
+PPC (Programação Paralela e Concorrente) project exploring scheduling strategies
+for AI workflows. The current implementation is a sequential Go executor using
+local Ollama inference. Parallel schedulers and performance experiments are
+planned future work.
+
+## Start here
+
+- [Executor README](ai_workflows/README.md): functionality, configuration, and tests.
+- [Setup and run guide](ai_workflows/docs/setup.md): Windows, Debian, Arch Linux,
+  and macOS installation and execution.
+- [Design](ai_workflows/docs/design.md): task dependencies, worker terminology,
+  and shared GPU inference constraints.
+- [Example dataset](ai_workflows/examples/document-analysis/README.md): six
+  synthetic documents across three topics, with a separate classification key.
+
+## Repository layout
+
+| Location | Contents |
+| --- | --- |
+| `ai_workflows/` | Go module, executor, tests, documentation, and example inputs |
+| `project_proposal/` | LaTeX proposal sources and bibliography |
+| Root PDF files | Proposal and project reference documents |
+| `gustavo_tips.txt` | Project feedback notes |
+| `steps.txt` | Original local setup notes; use the setup guide for current instructions |
+| `prints/` | Setup screenshots |
+
+Generated Go executables, run reports, and LaTeX compilation artifacts are ignored
+by Git. Original PDFs at the repository root remain versioned.
+
+## Quick run
+
+After installing Go and Ollama using the setup guide, start Ollama and run these
+commands from the repository root on any supported platform:
+
+```sh
+ollama pull qwen3:4b-instruct
+cd ai_workflows
+go run ./cmd/ai-workflows
+```
+
+The complete workflow runs one task at a time and saves a report plus individual
+task results under `ai_workflows/output/run-*/`.
+
+## Development checks
+
+Run from `ai_workflows/`:
+
+```sh
+go test ./...
+go vet ./...
+go build ./cmd/ai-workflows
+```
+
+The project title is **AI Workflows**. A suitable future hosted repository name is
+`ai-workflows`; the local checkout folder can remain `project`.

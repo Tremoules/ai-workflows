@@ -1,0 +1,19 @@
+{
+  "topics": [
+    {
+      "id": "renewable_energy",
+      "name": "Renewable energy",
+      "description": "Electricity generation from naturally replenished sources, including solar and wind power."
+    },
+    {
+      "id": "computer_networks",
+      "name": "Computer networks",
+      "description": "Protocols and mechanisms for communicating data between computers."
+    },
+    {
+      "id": "human_biology",
+      "name": "Human biology",
+      "description": "The structure and function of organs and systems in the human body."
+    }
+  ]
+}

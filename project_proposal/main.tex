@@ -1,0 +1,65 @@
+%% Topic Proposal template (single page) for the PPC project.
+%% IMPORTANT: ONE page, references included. Preserve template formatting.
+\documentclass[sigplan]{acmart}
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\usepackage{array}
+
+\begin{document}
+\title{Topic Proposal: Parallel Scheduling Strategies for AI Workflows}
+\author{Tiago Tremoulet}
+\affiliation{%
+ \institution{
+  Programação Paralela e Concorrente \\
+  Mestrado em Engenharia Informática \\
+  Faculdade de Ciências, Universidade de Lisboa}
+}
+\email{fc60470@alunos.ciencias.ulisboa.pt}
+
+\begin{abstract}
+This project compares sequential execution, FIFO and critical-path priority for predefined AI workflows. Synthetic tasks and local document analysis will reveal how scheduling and worker count affect completion time, speedup and parallel efficiency.
+\end{abstract}
+
+\pagestyle{plain}
+\maketitle
+
+\section{Topic and Motivation}
+AI workflows coordinate multiple model calls to solve a larger problem. For example, documents can be summarized independently before their outputs are combined into a final analysis~\cite{lin2024parrot}. These tasks form a directed acyclic graph (DAG), whose dependencies determine which tasks can run together.
+
+More workers may not finish the workflow sooner~\cite{graham1969}: unequal task durations and competition for shared resources can leave workers waiting. The study will test whether prioritizing long dependency paths improves completion time over FIFO. Using predefined workflows isolates scheduling effects from changes in AI planning.
+
+\section{Research Questions}
+\noindent\textbf{RQ1.} How does worker count affect execution time and efficiency? \textbf{H1.} Gains diminish when dependencies or shared inference resources limit concurrency.
+
+\noindent\textbf{RQ2.} How do FIFO and critical-path priority compare when task durations differ? \textbf{H2.} Priority helps when long dependent sequences compete for limited workers.
+
+\noindent\textbf{RQ3.} How does graph topology affect scheduling gains? \textbf{H3.} Wide graphs benefit from added workers; chains offer no task parallelism.
+
+\section{Type of Study}
+\emph{(a) Original data from original work:} a Go DAG executor evaluated with synthetic tasks and local document analysis.
+
+\section{Planned Methodology}
+\noindent\textbf{System.} A Go executor supports sequential, FIFO and priority modes. Priority ranks ready tasks by estimated longest remaining path cost (including their duration), from separate pilots. It adapts HEFT's upward ranking~\cite{topcuoglu2002} without processor assignment.
+
+\noindent\textbf{Variables.} Policy; workers $\in\{1,2,4,8\}$; chain, fork--join, layered DAGs; uniform/skewed costs. AI tasks summarize and aggregate documents via a fixed Ollama model.
+
+\noindent\textbf{Measurements.} Makespan $T_p$, speedup $T_{\mathrm{seq}}/T_p$, efficiency $T_{\mathrm{seq}}/(pT_p)$, queue delay and worker busy time via Go timestamps. Use CPU-bound synthetic tasks, warm-ups, 30 synthetic/10 AI repetitions, randomized policy order, medians and interquartile ranges.
+
+\noindent\textbf{Controls.} Keep inputs, DAGs, seeds, prompts, model, backend, \texttt{GOMAXPROCS=8}, Ollama parallelism and threads fixed. Exclude model loading; verify dependencies and completion.
+
+\section{Experimental Setup and Feasibility}
+\noindent\textbf{Setup.} Ryzen 7 5800X, 8 cores/16 logical processors, 16\,GiB RAM; RTX 3080, 10\,GiB VRAM; Windows 11 Home (64-bit). Pilot GPU inference with a small quantized model; record model, backend, Go/Ollama versions.
+
+\noindent\textbf{Risks.} VRAM limits, inference contention, serialization and heat may mask scheduling effects. Pilot model size, context length and concurrency; control background load. Synthetic tasks remain the fallback.
+
+\section{Plan and Extensions}
+11 Nov: validated executor, synthetic pilots, model selection. 02 Dec: experiments, AI case study, analysis, artifacts, final paper.
+
+Optional extensions: estimate errors, CPU and inference limits, other hardware or workloads, and energy use.
+
+\medskip
+\noindent\textbf{Use of AI tools.} Codex assisted with structure, wording and LaTeX syntax.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{proposal-references}
+\end{document}

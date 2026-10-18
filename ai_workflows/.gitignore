@@ -1,0 +1,8 @@
+# Generated reports and local executables are not source inputs.
+/output/
+*.exe
+# Unix executable produced by go build, and explicit build output directories.
+/ai-workflows
+/bin/
+*.test
+coverage.out
