@@ -1,5 +1,9 @@
 # Internal packages
 
+For a detailed walkthrough with source line references, see the
+[engine guide](../docs/engine.md). For future execution strategies and measurement
+plans, see the [strategy roadmap](../docs/design.md).
+
 These packages belong to this module. The dependency direction is:
 
 ```text

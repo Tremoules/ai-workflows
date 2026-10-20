@@ -1,90 +1,319 @@
-# Workflow scope and concurrency model
+# Execution strategies and measurement roadmap
 
-Status: initial sequential engine implemented, 2026-10-18. This document records
-the design direction. Parallel schedulers and experiments remain future work.
+Status reviewed on 2026-10-20: only the sequential engine is implemented. This
+document describes future approaches and evaluation, not completed experiments.
+For current behavior and source references, see [engine.md](engine.md).
 
-## Initial workload
+The implementation establishes current behavior.
+[`gustavo_tips.txt`, lines 1–8](../../gustavo_tips.txt#L1) guides the provisional
+roadmap. The [formal proposal](../../project_proposal/main.tex#L41) records the
+submitted methodology. The roadmap broadens that proposal; documenting an
+approach does not commit to implementing every combination.
 
-Start with six text documents covering three predefined topics, with two documents
-per topic in the example dataset:
+## Contents
 
-1. Classify the documents into topics using Ollama.
-2. Validate that every document is assigned exactly once to a valid topic.
-3. Summarize each document independently using Ollama.
-4. Combine the document summaries for each topic using Ollama.
-5. Assemble the three topic summaries into a Markdown report in Go.
+- [Current workload and implementation status](#current-workload-and-implementation-status)
+- [Separate the experimental dimensions](#separate-the-experimental-dimensions)
+- [Execution structures](#execution-structures)
+- [Work distribution and ready-task policies](#work-distribution-and-ready-task-policies)
+- [Workers and model-call concurrency](#workers-and-model-call-concurrency)
+- [Experiment direction](#experiment-direction)
+- [Measurements and controls](#measurements-and-controls)
+- [Integration with the current engine](#integration-with-the-current-engine)
+- [Roadmap versus formal proposal](#roadmap-versus-formal-proposal)
+- [Initial inference setup and maintenance](#initial-inference-setup-and-maintenance)
 
-Keep expected topic assignments separately to check classification correctness.
-Represent topic membership as slices of document IDs, without hard-coding two
-documents per topic. Empty topic groups produce an explicit no-documents report
-entry without a model call.
+## Current workload and implementation status
 
-Classification determines the inputs and dependencies of the topic combination
-tasks. After classification, construct and validate the remaining task dependency
-graph before executing it. Once grouping completes, all document summaries are
-independent; each topic combination depends only on its own document summaries.
-Final report assembly depends on all topic summaries.
+The example has six text documents and three predefined topics. The engine
+classifies documents, validates assignments, summarizes each document, combines
+summaries by topic, and assembles a Markdown report. Classification is a phase
+boundary because it determines the remaining graph's topic dependencies.
 
-## Meaning of a worker
+After classification, document summaries are independent. Each topic combination
+needs only its own document summaries; the report needs all combinations. Empty
+topics return a fixed explanation without inference. Group sizes are unrestricted.
+The [engine walkthrough](engine.md#classification-and-workflow-construction)
+explains the actual task construction.
 
-A workflow worker executes one task at a time. The worker count `p` limits how many
-workflow tasks the Go engine can have in progress concurrently. A worker is not a
-separate model instance, CPU core, or GPU core. For an inference task, it submits
-an HTTP request to Ollama and waits for the result.
-
-Keep these controls distinct:
-
-| Control | Responsibility |
+| Capability | Status |
 | --- | --- |
-| Go workflow workers (`p`) | Number of workflow tasks allowed in progress |
-| `GOMAXPROCS` | Limit on simultaneous execution of Go code on CPU threads |
-| Ollama `OLLAMA_NUM_PARALLEL` (`q`) | Maximum concurrent requests processed per model |
-| Ollama inference CPU threads | Backend CPU execution setting, separate from Go workers |
+| Generic tasks, graph validation, sequential execution | Implemented. |
+| Loading, classification, summaries, topic combination, saved report | Implemented. |
+| Parallel master–worker or persistent worker pool | Planned candidates. |
+| Fixed/dynamic fork–join and MapReduce | Exploratory execution structures from the tips. |
+| Work stealing | Exploratory distribution strategy. |
+| Concurrent FIFO ready queue | Planned policy; absent from the sequential engine. |
+| Critical-path priority | Planned; cost estimates and priority scheduling absent. |
+| Application model-call concurrency controls | Planned; no current concurrency flag or admission limiter. |
+| Synthetic workloads, timing, warm-ups, repeated benchmark runner | Planned; not implemented. |
+| Multiple-model experiments | Optional investigation. |
 
-The Go scheduler decides which ready tasks to submit. Ollama manages inference on
-the shared GPU. GPU core count is not a basis for choosing workflow worker count:
-an individual inference already uses GPU resources internally, and concurrent
-requests share GPU compute capacity and VRAM.
+The current baseline executes at most one task at a time. Its stable topological
+ordering breaks ties using task-definition order, without estimating durations.
+There is no worker pool, and its ordering is not a concurrent FIFO scheduler.
 
-With `p = 4` and `q = 1`, up to four inference requests may be outstanding, while
-only one is processed at a time by the model and the others wait. Raising `q`
-also increases memory requirements. More Go workers do not guarantee faster
-completion when the inference backend is the bottleneck.
+## Separate the experimental dimensions
 
-## Sequential baseline
+The tips mention concepts at different levels. Keep these levels explicit so
+comparisons answer a clear question:
 
-Implement one task in progress at a time, respecting explicit dependencies.
-The current focus is functionality, comments, organization, and documentation.
-No warm-up routine, timing instrumentation, or benchmark runner is required yet.
+| Dimension | Question | Candidates |
+| --- | --- | --- |
+| Execution structure | How is work organized and joined? | Master–worker, pool, fixed/dynamic fork–join, MapReduce. |
+| Distribution | Where does ready work wait, and how do workers obtain it? | Central dispatch/queue, worker-local queues with stealing. |
+| Ready-task policy | Which eligible task should be selected next? | FIFO, critical-path priority. |
+| Inference concurrency | How many requests may be outstanding and processed? | Application admission limit and backend parallelism. |
+| Workload | What graph and task costs are executed? | Topologies, widths, cost distributions, document sets. |
 
-Keep the model client separate from dependency management and scheduling so that
-future schedulers can reuse the same task definitions and inference client.
+For example, a persistent master–worker pool can use a centralized FIFO queue or
+a priority queue. Work stealing usually introduces local queues and therefore
+changes how a global priority policy can be enforced. MapReduce naturally fits
+summary/aggregation stages, but does not by itself define a general DAG policy.
+Compare selected compatible configurations rather than assuming a full Cartesian
+product is necessary or meaningful.
 
-## Later experiments
+## Execution structures
 
-- CPU-bound synthetic tasks: vary Go workers relative to CPU capacity to study
-  scheduling under a controlled workload.
-- GPU AI tasks: vary Go workers while fixing a tested Ollama parallelism setting,
-  model, context limits, generation settings, and other backend controls.
-- If Ollama parallelism is varied, treat it as a separate experimental factor and
-  record both `p` and `q` for every run.
-- Interpret speedup divided by `p` as application worker efficiency, not GPU
-  hardware utilization. Waiting for Ollama is not evidence of GPU compute usage
-  by a Go worker.
-- Scale document count and task duration variation before drawing conclusions
-  about master-worker, fork-join, MapReduce, FIFO, or critical-path scheduling.
-- Before benchmarking, define model warm-up, model loading exclusion, and cache
-  handling consistently across runs, as required by the project methodology.
+The following are candidate meanings for experiments, not existing code APIs.
+Because “master–worker” is often used to include pools, define the distinction
+explicitly when implementing a comparison.
 
-## Verified initial inference setup
+| Approach | Coordination and dependencies | Intended use and tradeoff |
+| --- | --- | --- |
+| Master–worker with per-task workers | A coordinator starts a bounded number of task goroutines, receives completions, and releases dependents. Each goroutine ends with its task. | Simple dynamic dispatch for arbitrary DAGs; compare per-task goroutine lifecycle overhead against reuse. Go goroutines are not necessarily OS threads. |
+| Master–worker with a persistent pool | A coordinator maintains readiness; a fixed set of long-lived workers repeatedly takes eligible tasks. Completions unlock dependents. | Reuses workers and makes the in-flight task bound explicit; central coordination can become a bottleneck for very short tasks. |
+| Fixed fork–join | Predetermined branches or partitions execute concurrently under a concurrency bound, followed by an explicit join. | Suits known independent batches; fixed partitions can leave workers idle with skewed costs, and stage-wide joins can delay eligible work. |
+| Dynamic fork–join | Branches can create or subdivide further work at runtime, with bounded execution and joins before parents complete. | Can adapt task granularity and uneven workloads, but adds coordination overhead. Define equivalent work before comparing it to a predefined DAG. |
+| MapReduce | Map operations summarize documents; reduce operations combine summaries by validated topic key, followed by report assembly. | Natural fit for this case study; group skew and stage barriers can limit overlap. A structured workload model rather than a universal DAG scheduler. |
 
-User-provided output confirmed Ollama 0.40.6, model `qwen3:4b-instruct` with ID
-`0edcdef34593`, 100% GPU placement on an RTX 3080 with 10 GiB VRAM, a 4096-token
+Classification precedes the summary/combination workload in all faithful versions
+of this case study. A MapReduce version must preserve topic membership and source
+isolation. A fixed fork–join version must document extra barriers compared with
+dependency-driven execution.
+
+For dynamic fork–join, distinguish runtime decomposition of predefined work from
+model-driven invention of new workflow steps. The proposal studies predefined
+workflows. If decomposition changes task count or meaning, evaluate it separately
+rather than attributing differences solely to scheduling.
+
+## Work distribution and ready-task policies
+
+### Central dispatch and work stealing
+
+Central dispatch maintains a shared view of dependency counts and eligible work.
+Workers receive only tasks whose predecessors completed successfully. It is a
+straightforward starting point for both FIFO and critical-path comparisons.
+
+Work stealing gives workers local queues; an idle worker obtains eligible work
+from another worker. It can help uneven workloads, but synchronization and stealing
+have costs. Dependency readiness still needs coordination: placing an unready
+task in a queue cannot make it executable. Document stealing order and interaction
+with priority in any implemented variant.
+
+### FIFO
+
+A concurrent FIFO policy dispatches tasks in the order they enter the ready queue.
+It must not dispatch a blocked task just because it appears earlier in the input.
+For reproducibility, document initial insertion order and ordering of simultaneously
+released tasks; concurrent completion can affect arrival order. The baseline's
+static topological ordering alone does not implement this behavior.
+
+### Critical-path priority
+
+The [proposal, line 42](../../project_proposal/main.tex#L42) ranks ready tasks by
+estimated longest remaining path cost, including their own estimated duration,
+using estimates from separate pilots. For a task `v`, the intended rank is:
+
+```text
+rank(v) = estimated_duration(v) + max(rank(successor))
+rank(v) = estimated_duration(v)                         when v has no successors
+```
+
+Dispatch the highest-ranked ready task when capacity becomes available. Rank
+never overrides readiness. Document tie-breaking and missing-estimate handling
+when implementing the policy; neither exists today. This adapts HEFT's upward
+ranking without heterogeneous processor assignment. It can favor long dependent
+sequences competing for limited workers, but inaccurate estimates and shared
+inference contention can reduce its benefit.
+
+## Workers and model-call concurrency
+
+A workflow worker executes one task at a time. Worker count `p` limits tasks in
+progress. A worker is not a model instance, CPU core, or GPU core. An inference
+task submits an HTTP request and waits for output.
+
+| Control | Meaning |
+| --- | --- |
+| Workflow workers `p` | Application task concurrency. |
+| `GOMAXPROCS` | Limit on simultaneous execution of Go code on CPU threads; not goroutine count. |
+| Application inference limit `c` | Possible future bound on outstanding model requests; not implemented. |
+| Backend model parallelism `q` | Concurrent inference capacity configured in Ollama, commonly through `OLLAMA_NUM_PARALLEL`. |
+| Inference CPU threads | Backend CPU execution setting, separate from Go workers. |
+
+Each inference task issues one synchronous request, so at most `p` requests could
+be outstanding in a future parallel executor; an additional admission limit would
+bound this by `min(p, c)`. The report and empty-topic tasks issue no requests.
+
+With `p = 4` and backend capacity `q = 1`, four eligible inference tasks could have
+outstanding requests while only one is processed and the others wait, subject to
+backend admission limits. Record actual backend settings and behavior; do not
+infer effective capacity from worker count alone.
+
+Concurrent inference shares GPU compute and VRAM. A single inference already uses
+GPU resources internally, so GPU core count is not an appropriate basis for `p`.
+More workers or greater backend parallelism may increase queueing, memory use,
+or contention instead of reducing makespan. The application currently neither
+changes Ollama settings nor measures backend queue time or GPU utilization.
+
+## Experiment direction
+
+### Worker counts
+
+The [tips, line 1](../../gustavo_tips.txt#L1) suggest at least four distinct values:
+roughly half capacity, one below capacity, capacity, and above capacity. Add a
+sequential baseline regardless of those choices.
+
+Define reference capacity `N` before choosing values. For CPU-bound synthetic
+work, it can be a stated CPU execution budget aligned with `GOMAXPROCS`. With
+`N = 8`, a possible set is `{4, 7, 8, 16}`, plus the sequential baseline. This is
+an example, not a finalized grid. For small `N`, remove duplicates and choose
+additional distinct positive values.
+
+For model workloads, a CPU-relative worker grid can still be studied, but does
+not describe GPU inference capacity. Record `p` and backend parallelism separately.
+The meaning of capacity and final worker values remain experimental decisions
+to settle before implementing the benchmark runner.
+
+### Workloads and topology
+
+Begin with CPU-bound synthetic tasks to control work amounts and duration skew,
+then use document analysis to study shared inference constraints. A sleep simulates
+waiting rather than CPU work and should not replace a CPU-bound synthetic task.
+
+The [tips, line 7](../../gustavo_tips.txt#L7) initially suggest two topologies.
+Candidates are a chain (no task parallelism), fork–join (independent branches and
+a join), and a layered DAG (different widths and dependent paths). The final two
+are not selected yet. Document graph size, width, depth, and uniform/skewed costs
+so comparisons are interpretable. Six documents are a functional example; use
+larger graphs and duration variation before drawing scheduling conclusions.
+
+### Model concurrency and model choice
+
+First compare scheduling while holding model-call capacity fixed. Then vary
+inference concurrency separately, recording workers and backend settings. An
+application admission limiter, if added, is distinct from backend capacity.
+
+The [tips, line 8](../../gustavo_tips.txt#L8) optionally suggest two or three models
+because task suitability can vary. Keep each scheduler comparison within a fixed
+model configuration. Record classification and summary quality as well as time:
+a model that quickly produces unsuitable output is not equivalent useful work.
+Model tags, quantization, and feasible concurrency need pilots before the matrix
+is finalized.
+
+## Measurements and controls
+
+None of this instrumentation exists yet. The
+[proposal, lines 46–48](../../project_proposal/main.tex#L46) supplies the starting
+methodology:
+
+| Measurement | Intended interpretation |
+| --- | --- |
+| Makespan `T_p` | Elapsed time from defined workload start to successful completion under `p` workers. |
+| Speedup `T_seq / T_p` | Improvement over sequential execution for equivalent work and fixed controls. |
+| Worker efficiency `T_seq / (p * T_p)` | Application efficiency relative to worker count; not GPU utilization. |
+| Task queue delay | Time from dependency readiness to dispatch/start; define timestamp locations consistently. |
+| Worker busy time | Time occupied executing/waiting for tasks; an HTTP wait counts as occupation, not CPU execution. |
+
+Record loading, classification, graph construction, execution, and saving boundaries
+so the makespan interval is explicit and consistent across policies. If both
+scheduling-only and end-to-end times are reported, label them separately.
+
+A future inference limiter would need admission timestamps to separate its waiting
+from dispatch delay. HTTP elapsed time combines network, backend waiting, and
+inference; it cannot establish GPU utilization or exact backend queue time.
+
+The initial measurement protocol is:
+
+- Use warm-ups and exclude model loading from timed inference runs; define cache
+  and model-residency handling consistently.
+- Start with 30 synthetic and 10 AI repetitions per configuration, randomized
+  policy order, medians, and interquartile ranges, as proposed.
+- Hold inputs, graph membership, seeds, prompts, model configuration, context and
+  output limits, backend threads, and inference parallelism fixed within a
+  scheduling comparison. The proposal specifies `GOMAXPROCS=8`.
+- Record hardware, software versions, settings, run order, and failures. Verify
+  dependencies and successful completion; do not count incomplete output as a
+  successful fast run.
+- Control competing load and check feasibility during pilots, particularly GPU
+  memory and sustained load/heat. Interpret synthetic and AI results separately.
+
+### Keeping the graph comparable
+
+Current model-generated classification defines topic membership. Reclassification
+can change fan-in and work amounts, confounding scheduling results. For a
+scheduler-only experiment, prepare and validate one classification and reuse its
+graph membership through a future harness. The current CLI cannot load a saved
+classification. This preparation must be explicit rather than silently replacing
+runtime classification with the example answer key.
+
+Use the same classification-timing policy in every configuration. Report any
+end-to-end experiment that reclassifies separately, and retain assignments so
+graph changes can be detected. Fix pilot cost estimates independently of measured
+runs. Examine output quality; temperature zero alone does not establish identical
+outputs or execution times.
+
+## Integration with the current engine
+
+Reusable boundaries already exist:
+
+- [`Task` and `Results`, sequential.go line 11](../internal/workflow/sequential.go#L11)
+  separate dependencies from task implementations.
+- [`analysis.Run`, run.go line 43](../internal/analysis/run.go#L43) owns the
+  classification boundary; [`buildTasks`, line 99](../internal/analysis/run.go#L99)
+  constructs the document-analysis graph.
+- [`Generator`, run.go line 16](../internal/analysis/run.go#L16) separates model
+  calls from workflow logic; the client and fake generators can support later executors.
+
+Future needs include executor selection, bounded dispatch, synchronized results
+and dependency release, coordinated failure/cancellation, and measurement metadata.
+Preserve declared-input isolation, validation before executing each graph, and
+report order independent of completion order. Concurrent workers must not mutate
+the current ordinary results map without synchronization. Decide whether progress
+callbacks are serialized before reusing them in parallel execution.
+
+Exploit each topic's own dependencies rather than accidentally imposing an
+all-documents barrier, except when deliberately comparing a stage-based approach.
+Add behavioral checks for concurrency bounds, dependencies, cancellation, and
+output equivalence as implementations arrive. No new public API or CLI flag is
+defined here.
+
+## Roadmap versus formal proposal
+
+| Topic | Formal proposal | Current provisional direction from the tips |
+| --- | --- | --- |
+| Strategies | Sequential, FIFO, critical-path priority. | Also explore master–worker variants, fixed/dynamic fork–join, MapReduce, and work stealing; distinguish structures from policies. |
+| Worker counts | `{1, 2, 4, 8}`. | At least four capacity-relative values plus a sequential reference; final grid pending. |
+| Topologies | Chain, fork–join, layered DAGs. | Initially two; final selection pending. |
+| Model | Fixed model for controlled comparisons. | Optionally repeat controlled comparisons with two or three models. |
+| Inference concurrency | Held fixed as a control. | Also study it separately, not invisibly between policy comparisons. |
+| Measurements | Makespan, speedup, worker efficiency, queue delay, busy time; repeated controlled trials. | Retain as the starting methodology and refine with pilots. |
+
+The proposal remains unchanged. Resolve final scope, compatible combinations,
+topologies, and the parameter grid before building the benchmark runner. These
+open research choices do not affect the current implementation walkthrough.
+
+## Initial inference setup and maintenance
+
+Previously recorded user output confirmed Ollama 0.40.6, `qwen3:4b-instruct` with
+ID `0edcdef34593`, 100% GPU placement on an RTX 3080 with 10 GiB VRAM, a 4096-token
 context, a 3.2 GB reported loaded size, and the `llamacpp` backend. These describe
-the initial smoke test, not a frozen benchmark configuration.
+the initial smoke test, not a fresh verification or frozen benchmark configuration.
+The current CLI defaults to an 8192-token context.
 
-## Reference
-
-[Ollama concurrency documentation](https://docs.ollama.com/faq#how-does-ollama-handle-concurrent-requests)
-describes per-model parallelism, request queueing, and memory implications.
-Defaults can change; explicitly record the settings used for future experiments.
+As strategies arrive, update status, interfaces, line references, and experiment
+decisions here and in [engine.md](engine.md). Keep implemented behavior and
+exploratory choices distinct. For future backend configuration work, consult the
+[Ollama concurrency reference](https://docs.ollama.com/faq#how-does-ollama-handle-concurrent-requests)
+and verify behavior against the installed version; this roadmap assumes no backend
+defaults.

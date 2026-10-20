@@ -1,6 +1,8 @@
-- valores de threads - 4 valores dif pelo menos, (metade, total-1, total, >total)
+- valores de threads/workers - 4 valores dif pelo menos, (metade, total-1, total, >total)
 - alg de paralelismo - master worker; master worker com thread pool; fork join fixed; fork join dynamic; map reducer
     testar com varios valores para cada
     work stealing
     fifo, critical path
+- concorrência nas model calls
+- diferentes topologias de workflows/DAGs (em princípio 2)
 - eventualmente usar 2 ou 3 modelos diferentes porque o modelo pode ser mau ou extrememente bom no trabalho especifico

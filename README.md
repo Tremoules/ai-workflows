@@ -10,8 +10,10 @@ planned future work.
 - [Executor README](ai_workflows/README.md): functionality, configuration, and tests.
 - [Setup and run guide](ai_workflows/docs/setup.md): Windows, Debian, Arch Linux,
   and macOS installation and execution.
-- [Design](ai_workflows/docs/design.md): task dependencies, worker terminology,
-  and shared GPU inference constraints.
+- [Engine walkthrough](ai_workflows/docs/engine.md): execution flow, parameters,
+  task construction, and source references with line numbers.
+- [Strategy roadmap](ai_workflows/docs/design.md): execution approaches, worker
+  and inference concurrency, and measurements guided by Gustavo's tips.
 - [Example dataset](ai_workflows/examples/document-analysis/README.md): six
   synthetic documents across three topics, with a separate classification key.
 

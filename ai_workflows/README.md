@@ -94,6 +94,11 @@ See [internal packages](internal/README.md) for execution contracts and dependen
 rules, and the [example README](examples/document-analysis/README.md) for dataset
 format, provenance, and expected topic assignments.
 
+The [engine walkthrough](docs/engine.md) traces execution from the CLI through
+task construction, scheduling, model requests, and saving, with source line
+references. The [strategy roadmap](docs/design.md) separates current behavior
+from planned execution approaches and measurements guided by Gustavo's tips.
+
 ## Validation and tests
 
 ```powershell
