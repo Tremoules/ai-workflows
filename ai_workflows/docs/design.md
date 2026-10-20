@@ -4,11 +4,22 @@ Status reviewed on 2026-10-20: only the sequential engine is implemented. This
 document describes future approaches and evaluation, not completed experiments.
 For current behavior and source references, see [engine.md](engine.md).
 
+The subsequent [agreed strategy](strategy.md), dated 2026-10-20, settles the main
+choices previously left open here: two principal topologies, all five execution
+strategies on both, policy scopes, synchronization ownership, and worker values.
+It is the decision record for future implementation; this roadmap supplies
+background. Pilot-dependent resource and workload limits remain to be frozen.
+The agreed future classification design is per-document and pipelined: each
+validated classification releases its document/chunk summaries. Topic combination
+waits for all classifications to finalize membership and for its own summaries.
+The current two-phase engine described below has not yet been changed.
+
 The implementation establishes current behavior.
 [`gustavo_tips.txt`, lines 1–8](../../gustavo_tips.txt#L1) guides the provisional
 roadmap. The [formal proposal](../../project_proposal/main.tex#L41) records the
 submitted methodology. The roadmap broadens that proposal; documenting an
-approach does not commit to implementing every combination.
+approach alone did not commit to every combination. The agreed strategy now
+defines the selected primary matrix and its policy-scope qualifications.
 
 ## Contents
 
@@ -87,10 +98,12 @@ explicitly when implementing a comparison.
 | Dynamic fork–join | Branches can create or subdivide further work at runtime, with bounded execution and joins before parents complete. | Can adapt task granularity and uneven workloads, but adds coordination overhead. Define equivalent work before comparing it to a predefined DAG. |
 | MapReduce | Map operations summarize documents; reduce operations combine summaries by validated topic key, followed by report assembly. | Natural fit for this case study; group skew and stage barriers can limit overlap. A structured workload model rather than a universal DAG scheduler. |
 
-Classification precedes the summary/combination workload in all faithful versions
-of this case study. A MapReduce version must preserve topic membership and source
-isolation. A fixed fork–join version must document extra barriers compared with
-dependency-driven execution.
+In future versions, each document's classification precedes its own summaries,
+but independent classification and summary tasks may overlap. All classifications
+must complete before topic membership is final and topic combinations can start.
+A MapReduce version must preserve this pipeline, membership rules, and source
+isolation. A fixed fork–join version must document any extra barriers, without
+silently adding a classification-to-summary stage barrier.
 
 For dynamic fork–join, distinguish runtime decomposition of predefined work from
 model-driven invention of new workflow steps. The proposal studies predefined
@@ -176,14 +189,15 @@ sequential baseline regardless of those choices.
 
 Define reference capacity `N` before choosing values. For CPU-bound synthetic
 work, it can be a stated CPU execution budget aligned with `GOMAXPROCS`. With
-`N = 8`, a possible set is `{4, 7, 8, 16}`, plus the sequential baseline. This is
-an example, not a finalized grid. For small `N`, remove duplicates and choose
-additional distinct positive values.
+`N = 8`, the agreed set is `{4, 7, 8, 16}`, plus the sequential baseline. The
+reference is eight physical cores and `GOMAXPROCS=8`; recheck hardware before
+running. For another machine, explicitly redefine the grid rather than silently
+changing what capacity means.
 
 For model workloads, a CPU-relative worker grid can still be studied, but does
 not describe GPU inference capacity. Record `p` and backend parallelism separately.
-The meaning of capacity and final worker values remain experimental decisions
-to settle before implementing the benchmark runner.
+Backend capacity remains a pilot decision separate from the agreed CPU-relative
+worker values.
 
 ### Workloads and topology
 
@@ -191,12 +205,15 @@ Begin with CPU-bound synthetic tasks to control work amounts and duration skew,
 then use document analysis to study shared inference constraints. A sleep simulates
 waiting rather than CPU work and should not replace a CPU-bound synthetic task.
 
-The [tips, line 7](../../gustavo_tips.txt#L7) initially suggest two topologies.
-Candidates are a chain (no task parallelism), fork–join (independent branches and
-a join), and a layered DAG (different widths and dependent paths). The final two
-are not selected yet. Document graph size, width, depth, and uniform/skewed costs
-so comparisons are interpretable. Six documents are a functional example; use
-larger graphs and duration variation before drawing scheduling conclusions.
+The [tips, line 7](../../gustavo_tips.txt#L7) suggest two principal topologies.
+The agreed choices are topic fan-out/fan-in DAG and nested hierarchical DAG,
+with balanced and irregular variants. T2 includes document chunk aggregation and
+grouped intermediate topic aggregation with local input joins. Its name does not
+prescribe a fork-join executor; all five strategies are tested on both topologies.
+A chain remains a small correctness control.
+See [strategy.md](strategy.md#selected-topologies) for their precise definitions.
+Document graph size, width, depth, and uniform/skewed costs so comparisons are
+interpretable. Six documents remain a functional example, not the final workload.
 
 ### Model concurrency and model choice
 
@@ -241,7 +258,9 @@ The initial measurement protocol is:
   policy order, medians, and interquartile ranges, as proposed.
 - Hold inputs, graph membership, seeds, prompts, model configuration, context and
   output limits, backend threads, and inference parallelism fixed within a
-  scheduling comparison. The proposal specifies `GOMAXPROCS=8`.
+  controlled fixed-graph comparison. For the agreed live-classification experiment,
+  membership is instead a recorded outcome; compare resulting graphs before
+  attributing differences solely to scheduling. The proposal specifies `GOMAXPROCS=8`.
 - Record hardware, software versions, settings, run order, and failures. Verify
   dependencies and successful completion; do not count incomplete output as a
   successful fast run.
@@ -250,18 +269,21 @@ The initial measurement protocol is:
 
 ### Keeping the graph comparable
 
-Current model-generated classification defines topic membership. Reclassification
-can change fan-in and work amounts, confounding scheduling results. For a
-scheduler-only experiment, prepare and validate one classification and reuse its
-graph membership through a future harness. The current CLI cannot load a saved
-classification. This preparation must be explicit rather than silently replacing
-runtime classification with the example answer key.
+Model-generated classification defines topic membership. Reclassification can
+change fan-in and useful work. The agreed primary future experiment includes
+per-document classification and dependency-driven overlap with summarization;
+retain generated assignments and graphs so these differences can be detected.
+Topic combination requires finalized membership and all of its own summaries.
+There is no primary staged-classification alternative.
 
-Use the same classification-timing policy in every configuration. Report any
-end-to-end experiment that reclassifies separately, and retain assignments so
-graph changes can be detected. Fix pilot cost estimates independently of measured
-runs. Examine output quality; temperature zero alone does not establish identical
-outputs or execution times.
+Use deterministic routing in synthetic experiments. An auxiliary scheduler-only
+AI experiment may prepare validated membership and reuse it, with the exclusion
+of classification explicitly labelled. The current CLI cannot load saved
+classification. Never silently replace runtime output with the example answer key.
+Fix pilot cost estimates independently of measured runs and examine output quality;
+temperature zero alone does not establish identical outputs or execution times.
+See [strategy.md](strategy.md#experiment-matrix-and-measurement-protocol) for the
+primary timing boundary, which includes classification through report completion.
 
 ## Integration with the current engine
 
@@ -283,7 +305,10 @@ the current ordinary results map without synchronization. Decide whether progres
 callbacks are serialized before reusing them in parallel execution.
 
 Exploit each topic's own dependencies rather than accidentally imposing an
-all-documents barrier, except when deliberately comparing a stage-based approach.
+all-documents summary barrier, except for documented structure-specific joins.
+Enforce the separate all-classifications membership gate before topic combination,
+while allowing summaries to start after their own classification. A global
+classification-to-summary barrier is optional future work, outside primary scope.
 Add behavioral checks for concurrency bounds, dependencies, cancellation, and
 output equivalence as implementations arrive. No new public API or CLI flag is
 defined here.
@@ -293,15 +318,16 @@ defined here.
 | Topic | Formal proposal | Current provisional direction from the tips |
 | --- | --- | --- |
 | Strategies | Sequential, FIFO, critical-path priority. | Also explore master–worker variants, fixed/dynamic fork–join, MapReduce, and work stealing; distinguish structures from policies. |
-| Worker counts | `{1, 2, 4, 8}`. | At least four capacity-relative values plus a sequential reference; final grid pending. |
-| Topologies | Chain, fork–join, layered DAGs. | Initially two; final selection pending. |
-| Model | Fixed model for controlled comparisons. | Optionally repeat controlled comparisons with two or three models. |
+| Worker counts | `{1, 2, 4, 8}`. | Agreed `{4, 7, 8, 16}` plus sequential, using eight physical cores as reference. |
+| Topologies | Chain, fork–join, layered DAGs. | Agreed topic fan-out/fan-in DAG and nested hierarchical DAG with grouped topic aggregation; chain as a small control. |
+| Model | Fixed model for controlled comparisons. | Pilot four candidates, then retain two or three suitable models for controlled comparisons. |
 | Inference concurrency | Held fixed as a control. | Also study it separately, not invisibly between policy comparisons. |
 | Measurements | Makespan, speedup, worker efficiency, queue delay, busy time; repeated controlled trials. | Retain as the starting methodology and refine with pilots. |
 
-The proposal remains unchanged. Resolve final scope, compatible combinations,
-topologies, and the parameter grid before building the benchmark runner. These
-open research choices do not affect the current implementation walkthrough.
+The proposal remains unchanged. The [agreed strategy](strategy.md) settles the
+principal scope and matrix. Freeze pilot-dependent settings and detailed execution
+rules before the measured campaign. These future plans do not change the current
+implementation walkthrough.
 
 ## Initial inference setup and maintenance
 

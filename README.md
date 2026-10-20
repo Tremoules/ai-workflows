@@ -14,6 +14,10 @@ planned future work.
   task construction, and source references with line numbers.
 - [Strategy roadmap](ai_workflows/docs/design.md): execution approaches, worker
   and inference concurrency, and measurements guided by Gustavo's tips.
+- [Agreed experimental strategy](ai_workflows/docs/strategy.md): selected DAGs,
+  all-strategy comparison, synchronization contracts, worker grid, and model pilots.
+- [DAG visualizations](ai_workflows/docs/topologies.md): editable Mermaid graphs
+  showing both topologies, classification pipelining, and local aggregation joins.
 - [Example dataset](ai_workflows/examples/document-analysis/README.md): six
   synthetic documents across three topics, with a separate classification key.
 

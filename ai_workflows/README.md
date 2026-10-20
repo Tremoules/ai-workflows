@@ -99,6 +99,14 @@ task construction, scheduling, model requests, and saving, with source line
 references. The [strategy roadmap](docs/design.md) separates current behavior
 from planned execution approaches and measurements guided by Gustavo's tips.
 
+The [agreed experimental strategy](docs/strategy.md) records the selected two
+topologies, five execution strategies, FIFO/critical-path comparison, synchronization
+rules, worker counts, workload scaling, and model-selection pilots. It describes
+future work; the command above still runs only the sequential baseline.
+
+See [DAG visualizations](docs/topologies.md) for rendered Mermaid examples of
+both future topologies, including classification gates and grouped topic joins.
+
 ## Validation and tests
 
 ```powershell
