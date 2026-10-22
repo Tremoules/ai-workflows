@@ -1,9 +1,10 @@
 # AI Workflows
 
-Mixed **T1 sequential** reference for the PPC scheduling project. It classifies
+Mixed **T1 and T2 sequential** references for the PPC scheduling project. It classifies
 and summarizes each document through local Ollama, analyzes the original sources
 on the CPU, combines summaries by topic, and assembles one complete report.
-T2 chunk/hierarchical aggregation and all parallel executors remain future work.
+T1 is the default direct-aggregation workload. T2 adds explicit chunks and bounded
+hierarchical aggregation. All parallel executors remain future work.
 
 ## Install and run
 
@@ -17,19 +18,33 @@ From the repository root:
 ```sh
 ollama pull qwen3:4b-instruct
 cd ai_workflows
-go run ./cmd/ai-workflows
+go run ./cmd/ai-workflows -executor sequential -topology T1
+go run ./cmd/ai-workflows -executor sequential -topology T2
 ```
 
 If already in `ai_workflows`, run only `go run ./cmd/ai-workflows`. Use
 `go run ./cmd/ai-workflows -help` for all options. The executable entry point is
 `cmd/ai-workflows`, so `go run .` is not supported.
 
+Executor and topology are independent choices. `sequential` and `T1` are the
+defaults, so existing commands still work. The reserved names `masterWorker`
+(persistent worker pool), `forkJoin` (fixed fork-join), and `mapReducer` (MapReduce)
+currently fail before loading data or calling Ollama. They never fall back to
+sequential execution. `workflow_config.executor` records the selected executor
+in successful artifacts. Executor names use the exact spelling shown above.
+
 ## What runs
 
-Each document has `prepare:<id>` (CPU), `classify:<id>` (inference), and
+In T1, each document has `prepare:<id>` (CPU), `classify:<id>` (inference), and
 `summarize:<id>` (inference) tasks. A document summary requires only its own
 classification, not every document's classification. The current stable sequential
 order processes these three tasks for each document in sorted ID order.
+
+T2 uses the same CPU/report components. Preparation registers UTF-8-safe chunk
+summaries and document reduction trees; membership registers bounded topic trees.
+Singleton joins pass through in Go. A bounded, provenance-recorded classification
+representation is used for long documents, while chunk summarization covers the
+complete source. See the [T2 guide](docs/engine/sequential-t2.md).
 
 The CPU side graph computes corpus document frequencies, normalized TF-IDF
 vectors, deterministic batches of pairwise comparisons, and overlap findings.
@@ -38,7 +53,7 @@ combination and term-ranking tasks. The final report joins AI topic summaries an
 all CPU report fields. Nothing runs concurrently yet; CPU/inference/coordination
 labels describe task requirements for future executors.
 
-For the supplied six-document, three-topic dataset, default settings yield:
+For the supplied six-document, three-topic dataset, **T1** defaults yield:
 
 - 36 tasks, including one comparison batch covering all 15 unique document pairs.
 - 15 model calls when all topics are populated: six classifications, six document
@@ -47,8 +62,12 @@ For the supplied six-document, three-topic dataset, default settings yield:
   and potential duplicate candidates for human inspection.
 
 For `D` documents, `T` topics, `B` comparison batches, and `U` populated topics,
-there are `4D + B + 2T + 5` tasks and `2D + U` model calls. Empty topics produce
+T1 has `4D + B + 2T + 5` tasks and `2D + U` model calls. Empty topics produce
 a fixed explanation without a model call. With one document, `B=0`.
+
+T2 defaults give two chunks per supplied document: 48 tasks, 27 model calls, and
+the same 15 CPU comparisons. Actual T2 totals depend on chunk counts, tree levels,
+singletons, and empty inputs. All plans and resolved dependencies are saved.
 
 ## Outputs
 
@@ -58,6 +77,8 @@ Every successful run creates a new `output/run-*/` directory:
 - `results.json`: **schema version 2**, typed task outputs, classification,
   summaries, sparse vectors, bounded pair findings, lexical/inference settings,
   resolved dependency/resource descriptors, execution order, and the report.
+  `workflow_config` records topology/group/byte settings; T2 preparation outputs
+  preserve chunk ranges and classification representation provenance.
 
 The v2 artifact replaces the original string-valued task map and is not compatible
 with parsers expecting the earlier format. Existing output folders are preserved.
@@ -72,6 +93,11 @@ leave partially written artifacts. There is no checkpoint/resume mechanism.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
+| `-executor` | `sequential` | `sequential`, `masterWorker`, `forkJoin`, or `mapReducer`; only `sequential` is implemented |
+| `-topology` | `T1` | Workload: `T1` or `T2`, independent of executor |
+| `-chunk-bytes` | `1800` | T2 maximum source bytes per UTF-8-safe chunk |
+| `-classification-bytes` | `2400` | T2 maximum full/sampled classification representation bytes |
+| `-group-size` | `2` | T2 maximum input summaries per reduction |
 | `-dataset` | `examples/document-analysis` | Directory containing `topics.json` and `documents/*.txt` |
 | `-output` | `output` | Parent for fresh run directories |
 | `-ollama-url` | `http://localhost:11434` | Local inference API base URL |
@@ -92,7 +118,8 @@ go run ./cmd/ai-workflows -top-terms 12 -overlap-threshold 0.2 -duplicate-thresh
 Thresholds must satisfy `0 <= overlap <= duplicate <= 1`; counts/caps must be
 positive. They are development defaults, not calibrated claims about duplicates.
 Lexical analysis reports candidates and does not remove or reassign documents.
-No worker, policy, T2, semaphore, benchmark, or server-parallelism flag exists yet.
+T2 limits must be valid even when T1 is selected; they do not alter T1 work.
+No worker, policy, semaphore, benchmark, or server-parallelism flag exists yet.
 
 Relative paths use the process working directory. Source text remains case- and
 punctuation-preserving for the model; lexical filtering is separate. Generation
@@ -101,7 +128,9 @@ Requested word counts are not enforced or guaranteed by the token cap.
 
 ## Input limits and failure behavior
 
-T1 deliberately does not chunk, truncate, or drop source material. The client
+T1 deliberately does not chunk, truncate, or drop source material. T2 uses explicit
+source chunks, bounded classification excerpts, and deterministic reduction groups;
+it never silently changes those groups when outputs are longer than expected. The client
 rejects prompts exceeding its conservative byte allowance:
 
 ```text
@@ -111,8 +140,9 @@ UTF-8 bytes(system prompt + task prompt) <= context - max_tokens - 512
 The 512 allowance reserves template headroom. This is a conservative proxy, not
 a model-specific tokenizer or a guarantee for every backend template. Reduce
 source size or increase a supported `-context` if a request is rejected. Direct
-T1 topic combination must also fit all assigned summaries; T2 will address larger
-aggregation through explicit tasks rather than silent input loss.
+T1 topic combination must also fit all assigned summaries; T2 handles larger
+aggregation through explicit tasks. Its chunk/group/input caps still need to fit
+actual prompt overhead; reduce them explicitly or increase supported context.
 
 HTTP, invalid classification, empty/incomplete output, and output-limit errors
 stop the run. Ctrl+C propagates through CPU tasks and in-flight HTTP requests.
@@ -125,7 +155,7 @@ changes are introduced. Model loading may still happen naturally on the first ca
 cmd/ai-workflows/     CLI configuration and cancellation
 internal/workflow/   Generic typed tasks, graph validation, sequential execution
 internal/lexical/    CPU features, TF-IDF, similarity, batches, deterministic ranking
-internal/analysis/   Mixed T1 task construction, inference prompts, reports, saving
+internal/analysis/   T1/T2 construction, chunk plans, reductions, reports, saving
 internal/ollama/     Cancellable HTTP transport and prompt/response checks
 examples/           Synthetic source documents and separate classification key
 ```
@@ -133,10 +163,12 @@ examples/           Synthetic source documents and separate classification key
 - [Engine overview](docs/engine.md): shared architecture, contracts, and guide index.
 - [Sequential T1 walkthrough](docs/engine/sequential-t1.md): current task flow,
   configuration, source references, and limitations.
+- [Sequential T2 walkthrough](docs/engine/sequential-t2.md): source coverage,
+  classification representation, bounded reductions, and singleton behavior.
 - [Internal packages](internal/README.md): ownership and execution boundaries.
 - [Lexical algorithm](internal/lexical/README.md): exact v1 rules and limitations.
 - [Mixed-workload contract](docs/mixed-workload.md): CPU/inference dependencies.
-- [Topology diagrams](docs/topologies.md): T1 and future T2 with the common CPU branch.
+- [Topology diagrams](docs/topologies.md): T1 and T2 with the common CPU branch.
 - [Experimental strategy](docs/strategy.md): three executors, 48-configuration core,
   three evaluation tracks, and model pilots; no experiments are implemented yet.
 - [Dataset](examples/document-analysis/README.md): source provenance and answer key.

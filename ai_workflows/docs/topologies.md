@@ -1,14 +1,15 @@
 # DAG topology visualizations
 
 Revised 2026-10-22 for the mixed CPU/inference workload and three retained executors.
-T1 is implemented sequentially; T2 is the planned next topology. The diagrams
+Both T1 and T2 are implemented sequentially. The diagrams
 show dependency structure and potential concurrency, not current parallel execution. Open this Markdown file on GitHub to see the rendered graphs,
 or use a Markdown preview with Mermaid support. The diagrams remain editable text
 in Git; no image-generation or drawing application is needed.
 
 See [strategy.md](strategy.md) for the full experimental decisions and
 [engine overview](engine.md) for shared architecture and
-[sequential T1 guide](engine/sequential-t1.md) for the implementation that exists today.
+[sequential T1 guide](engine/sequential-t1.md) and
+[sequential T2 guide](engine/sequential-t2.md) for implemented behavior.
 
 ## Reading the graphs
 

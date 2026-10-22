@@ -1,7 +1,7 @@
 # Execution strategies and measurement roadmap
 
-Status reviewed on 2026-10-22: mixed T1 sequential is implemented. T2, parallel
-executors, and measurements remain future work. This
+Status reviewed on 2026-10-22: mixed T1 and T2 sequential are implemented. Parallel
+executors and measurements remain future work. This
 document describes future approaches and evaluation, not completed experiments.
 For shared architecture, see [engine.md](engine.md). For current execution and
 source references, see [sequential T1](engine/sequential-t1.md).
@@ -15,13 +15,14 @@ The agreed future classification design is per-document and pipelined: each
 validated classification releases its document/chunk summaries. Topic combination
 waits for all classifications to finalize membership and for its own summaries.
 The current engine now implements this contract sequentially for mixed T1;
-T2 chunking and hierarchical aggregation are not implemented.
+T2 now implements explicit chunks and bounded hierarchical aggregation; neither
+topology runs concurrently yet.
 Required strategies are persistent worker pool, fixed fork-join, and MapReduce.
 Fresh-goroutine master-worker and dynamic fork-join are optional extensions.
 The [mixed workload](mixed-workload.md) adds CPU lexical analysis alongside model
 calls; the future report joins important terms, overlap/duplicate candidates, and
 AI topic summaries. The mixed T1 sequential reference now implements these
-features; T2 and parallel execution remain future work. Evaluation is split into
+features; T2 reuses them with hierarchical inference. Parallel execution remains future work. Evaluation is split into
 controlled CPU, mixed analysis, and separate
 inference-capacity tracks rather than a full cross-product of every parameter.
 
@@ -53,8 +54,8 @@ pairwise findings, finalizes membership, combines summaries and terms per topic,
 and joins both branches in a report. Topic tasks are registered after membership,
 while document summaries depend only on their own classification. The sequential
 executor still runs one task at a time, with no worker pool or admission semaphore.
-The [sequential T1 walkthrough](engine/sequential-t1.md) describes actual source
-and behavior; the [engine overview](engine.md) contains shared contracts.
+The [sequential T1](engine/sequential-t1.md) and [sequential T2](engine/sequential-t2.md)
+walkthroughs describe actual source and behavior; the [engine overview](engine.md) contains shared contracts.
 
 | Capability | Status |
 | --- | --- |
@@ -63,7 +64,7 @@ and behavior; the [engine overview](engine.md) contains shared contracts.
 | Persistent worker pool, fixed fork–join, MapReduce | Three required parallel strategies; not implemented. |
 | Fresh-goroutine master–worker, dynamic fork–join | Optional only, outside required scope. |
 | CPU lexical features, similarity/duplicate findings, mixed T1 report | Implemented sequentially. |
-| T2 chunking and grouped hierarchical aggregation | Planned; not implemented. |
+| T2 chunking and grouped hierarchical aggregation | Implemented sequentially, with explicit classification excerpts and Go singleton joins. |
 | Work stealing | Exploratory distribution strategy. |
 | Concurrent FIFO ready queue | Planned policy; absent from the sequential engine. |
 | Critical-path priority | Planned; cost estimates and priority scheduling absent. |

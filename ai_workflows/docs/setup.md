@@ -191,7 +191,7 @@ below work in PowerShell, Bash, and Zsh:
 
 ```sh
 cd ai_workflows
-go run ./cmd/ai-workflows
+go run ./cmd/ai-workflows -executor sequential -topology T1
 ```
 
 Do not enter `ai_workflows` twice if your terminal is already there. No hosted
@@ -204,6 +204,9 @@ topic summaries/terms, and the complete report. There are 15 model calls when al
 three topics are populated, and all 15 document pairs are compared on the CPU.
 A successful run prints the directory containing `report.md` and schema-v2
 `results.json`. All tasks execute sequentially.
+For T2, run `go run ./cmd/ai-workflows -executor sequential -topology T2`; default example settings
+produce 48 tasks, 27 model calls, and the same 15 CPU comparisons. See the
+[T2 guide](engine/sequential-t2.md) for chunk/group/classification settings.
 
 After a model request, `ollama ps` shows model placement while it remains loaded:
 

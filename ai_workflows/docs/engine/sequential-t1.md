@@ -3,7 +3,7 @@
 Back to the [general engine overview](../engine.md).
 
 Implementation reviewed 2026-10-22. This guide describes current behavior, not the
-future T2/parallel plan. The original all-document classification phase has been
+parallel plans. [Sequential T2](sequential-t2.md) is documented separately. The original all-document classification phase has been
 replaced by a mixed graph with per-document inference, CPU lexical tasks, and
 coordinator-side registration of topic tasks. Source links below identify current
 functions; update line anchors when the source moves.
@@ -13,20 +13,21 @@ functions; update line anchors when the source moves.
 From `ai_workflows/`:
 
 ```sh
-go run ./cmd/ai-workflows
+go run ./cmd/ai-workflows -executor sequential -topology T1
 go run ./cmd/ai-workflows -help
 ```
 
-[CLI run](../../cmd/ai-workflows/main.go#L27) parses transport/generation settings and five lexical flags, validates
+[CLI run](../../cmd/ai-workflows/main.go#L28) parses transport/generation, executor, topology, and lexical settings, validates
 configuration, loads the dataset, attaches Ctrl+C cancellation, runs mixed T1, and
 saves a successful result. The [README](../../README.md#configuration) lists defaults.
 The client does not download models, alter server parallelism, or warm up a model.
-There is no worker-count, parallel policy, or T2 flag.
+`sequential` is the default executor and T1 is the default topology; use `-topology T1` explicitly or `-topology T2` for the other
+reference. There are no worker-count or parallel-policy flags.
 
 [Load](../../internal/analysis/dataset.go#L65) reads `topics.json` and direct UTF-8 `.txt` children of `documents/`.
 Unknown JSON fields, trailing values, empty datasets/fields, duplicate IDs, and
 invalid source UTF-8 are rejected. The answer key is never loaded by the program.
-[RunWithConfig](../../internal/analysis/run.go#L92) copies and sorts documents by ID; configured topic order remains the
+[RunConfigured](../../internal/analysis/run.go#L100) copies and sorts documents by ID; configured topic order remains the
 presentation order. CPU preparation happens in tasks, not eagerly during loading.
 
 ## Shared engine contracts
@@ -46,7 +47,7 @@ to callers, while the CLI saves only a complete successful workflow.
 
 ## Initial graph
 
-[buildInitialTasks](../../internal/analysis/run.go#L133) registers these task families:
+[buildInitialTasks](../../internal/analysis/run.go#L145) registers these task families:
 
 | ID | Resource | Dependencies |
 | --- | --- | --- |
@@ -99,7 +100,7 @@ frequencies. [BuildVector](../../internal/lexical/features.go#L104) computes smo
 and bounded global top-K findings. Topic terms sum normalized source weights.
 
 The reusable [CPU task builder](../../internal/analysis/cpu.go#L15) keeps this side
-graph independent of T1 inference, ready for T2 reuse.
+graph independent of inference, shared with T2.
 
 The [lexical README](../../internal/lexical/README.md) fixes the versioned algorithms,
 stop-word behavior, zero-vector rules, score ties, and storage limitations. CPU
@@ -126,7 +127,7 @@ instructions, not enforced output lengths.
 
 ## Artifacts and task counts
 
-[Result](../../internal/analysis/run.go#L66) is schema version 2. [Save](../../internal/analysis/save.go#L14) creates a fresh `output/run-*` directory with
+[Result](../../internal/analysis/run.go#L68) is schema version 2. [Save](../../internal/analysis/save.go#L14) creates a fresh `output/run-*` directory with
 `results.json` and `report.md`, rejecting an incomplete report. Results contain
 classification, document/topic summaries, CPU findings/settings, inference settings
 from the CLI, typed per-task outputs, and resolved dependency/resource descriptors
@@ -152,9 +153,10 @@ expansion validation, dependency isolation, cancellation, schema failures, exact
 TF-IDF fixtures, sparse/zero-vector cases, unique pair coverage, top-K merging,
 canonical ordering, report joins, and typed artifact round trips.
 
-Current limits: sequential T1 only, English lexical rules, no chunking/T2, no
+This guide covers T1: its source inputs are not chunked. T2 is available separately.
+Shared limits include English lexical rules, no
 worker/inference semaphore, no critical-path estimates or concurrent FIFO, no
 synthetic benchmark runner, no warm-ups or timings, no tokenizer-specific input
 budgeting, and O(D squared) materialized pair-batch planning. Live model quality
 still needs inspection. The [strategy](../strategy.md) and [mixed-workload contract](../mixed-workload.md)
-distinguish implemented T1 behavior from planned experiments and T2 reuse.
+distinguish implemented T1/T2 behavior from planned experiments.

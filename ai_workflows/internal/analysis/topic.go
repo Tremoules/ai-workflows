@@ -10,7 +10,7 @@ import (
 // buildTopicTasks is called by the coordinator after membership validation. Its
 // complete batch is validated before any new task executes. Only a topic's own
 // summaries/vectors become its dependencies, preserving future parallel overlap.
-func buildTopicTasks(dataset Dataset, membership Classification, model Generator, config lexical.Config) []task {
+func buildTopicTasks(dataset Dataset, membership Classification, model Generator, config lexical.Config, workflowConfig WorkflowConfig) []task {
 	routing := map[string]string{}
 	for _, assignment := range membership.Assignments {
 		routing[assignment.DocumentID] = assignment.TopicID
@@ -36,25 +36,30 @@ func buildTopicTasks(dataset Dataset, membership Classification, model Generator
 		if len(ids) == 0 {
 			resource = workflow.Coordination
 		}
-		tasks = append(tasks, task{ID: combineID, Resource: resource, DependsOn: summaryDependencies, Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
-			text := "No documents were assigned to this topic."
-			if len(ids) > 0 {
-				summaries := make([]Summary, 0, len(ids))
-				for _, id := range ids {
-					summaries = append(summaries, *in["summarize:"+id].Summary)
+		if workflowConfig.Topology == "T2" {
+			children := append([]string{}, summaryDependencies[1:]...)
+			tasks = append(tasks, buildReductionTree("topic-group:"+topic.ID, combineID, children, reductionSubject{Kind: "topic", ID: topic.ID, Topic: &topic}, workflowConfig.GroupSize, []string{"membership"}, model)...)
+		} else {
+			tasks = append(tasks, task{ID: combineID, Resource: resource, DependsOn: summaryDependencies, Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
+				text := "No documents were assigned to this topic."
+				if len(ids) > 0 {
+					summaries := make([]Summary, 0, len(ids))
+					for _, id := range ids {
+						summaries = append(summaries, *in["summarize:"+id].Summary)
+					}
+					source := struct {
+						Topic     Topic     `json:"topic"`
+						Summaries []Summary `json:"summaries"`
+					}{topic, summaries}
+					var err error
+					text, err = generate(ctx, model, "Combine the document summaries into one coherent topic summary of 150-200 English words. Explain connections and differences using only supplied facts. Return plain prose without a heading.", source, nil)
+					if err != nil {
+						return TaskOutput{}, err
+					}
 				}
-				source := struct {
-					Topic     Topic     `json:"topic"`
-					Summaries []Summary `json:"summaries"`
-				}{topic, summaries}
-				var err error
-				text, err = generate(ctx, model, "Combine the document summaries into one coherent topic summary of 150-200 English words. Explain connections and differences using only supplied facts. Return plain prose without a heading.", source, nil)
-				if err != nil {
-					return TaskOutput{}, err
-				}
-			}
-			return TaskOutput{Summary: &Summary{topic.ID, text}}, nil
-		}})
+				return TaskOutput{Summary: &Summary{topic.ID, text}}, nil
+			}})
+		}
 		tasks = append(tasks, task{ID: termsID, Resource: workflow.CPU, DependsOn: vectorDependencies, Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
 			vectors := make([]lexical.Vector, 0, len(ids))
 			for _, id := range ids {

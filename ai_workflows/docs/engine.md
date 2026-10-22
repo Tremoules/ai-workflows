@@ -5,21 +5,28 @@ behavior for each executor/topology combination belongs in the implementation
 [guides below](#implementation-guides). Installation is covered in [setup.md](setup.md);
 planned experiments and scope are covered in [strategy.md](strategy.md).
 
-Reviewed 2026-10-22. Mixed T1 sequential is implemented. T2, persistent worker
-pool, fixed fork-join, and MapReduce execution remain future work.
+Reviewed 2026-10-22. Mixed T1 and T2 sequential references are implemented.
+Persistent worker pool, fixed fork-join, and MapReduce execution remain future work.
 
 ## Implementation guides
 
 | Executor and topology | Status | Documentation |
 | --- | --- | --- |
 | Sequential T1 | Implemented mixed CPU/inference reference | [Sequential T1 walkthrough](engine/sequential-t1.md) |
-| Sequential T2 | Planned, reusing T1 components | Add its guide when implemented |
+| Sequential T2 | Implemented nested hierarchy with shared CPU analysis | [Sequential T2 walkthrough](engine/sequential-t2.md) |
 | Persistent worker pool, T1/T2 | Planned | Guides will accompany implementation |
 | Fixed fork-join, T1/T2 | Planned | Guides will accompany implementation |
 | MapReduce, T1/T2 | Planned | Guides will accompany implementation |
 
+The CLI selects these independently with `-executor sequential|masterWorker|forkJoin|mapReducer`
+and `-topology T1|T2` (choose one value per flag). Defaults are `sequential`
+and `T1`. Only sequential execution is implemented; the other names return an
+explicit error. `masterWorker` means the persistent worker pool, `forkJoin` the
+fixed fork-join strategy, and `mapReducer` MapReduce. Successful artifacts record
+the selection in `workflow_config.executor`.
+
 Topology defines the work and dependencies. The executor defines how eligible
-work runs. Sequential T2 will therefore still execute chunk/group aggregation;
+work runs. Sequential T2 therefore executes chunk/group aggregation;
 it must perform the same logical work as parallel T2 to provide a fair reference.
 
 ## Shared architecture
@@ -79,7 +86,9 @@ Some routing is discovered at runtime. After a successful task, its `Expand`
 callback runs in the coordinator and returns a complete registration batch. Check
 the combined graph atomically before any added task executes. New tasks can refer
 to existing/completed tasks and siblings in their batch, but cannot replace IDs or
-reference unknown future tasks. A failed expansion is not published as completion.
+reference unknown future tasks. New batches are inserted immediately after their
+producer in definition order, allowing early branch progress. A failed expansion
+is not published as completion.
 
 The existing sequential executor chooses the first eligible task in definition
 order and runs it synchronously. That is a stable reference, not a concurrent
@@ -128,11 +137,12 @@ docs/
   engine.md                    Shared architecture and guide index
   engine/
     sequential-t1.md           Implemented T1 sequence, tasks, flags, and source links
-    sequential-t2.md           Future guide, created with its implementation
+    sequential-t2.md           Implemented T2 chunks, reductions, and source links
     ...                        Future executor/topology walkthroughs
 ```
 
-The planned filenames above are conventions, not existing guides or capabilities.
+T1/T2 guides above exist; the remaining executor filenames below are conventions
+for future guides, not implemented capabilities.
 Use names such as `pool-t1.md`, `fixed-fork-join-t1.md`, or `map-reduce-t2.md` when
 those combinations are implemented. Keep shared contracts here; put task counts,
 execution order, executor-specific synchronization, examples, and source-line

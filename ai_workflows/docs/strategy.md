@@ -3,8 +3,8 @@
 Agreed on 2026-10-20; scope revised on 2026-10-22 for the approximately six-week
 delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
-The mixed T1 sequential reference is implemented as of 2026-10-22. T2, parallel
-executors, and benchmark infrastructure remain future work. See [engine.md](engine.md)
+Mixed T1 and T2 sequential references are implemented as of 2026-10-22. Parallel
+executors and benchmark infrastructure remain future work. See [engine.md](engine.md)
 for shared architecture, [sequential T1](engine/sequential-t1.md) for current
 behavior, and [design.md](design.md) for background and the relationship
 to the submitted proposal and Gustavo's feedback.
@@ -530,9 +530,10 @@ the two document topologies differ in task decomposition as well as shape.
 
 1. Redesign the sequential reference around the mixed report: CPU preprocessing,
    lexical features, source-analysis graph, per-document classification, and the
-   same T1/T2 task definitions intended for all parallel executors. This is the
-   implemented for mixed T1. T2 sequential reuse is the next implementation step;
-   parallel execution has not started.
+   same T1/T2 task definitions intended for all parallel executors. This is now
+   implemented for mixed T1 and T2. T2 uses explicit byte chunks, fixed reductions,
+   bounded classification representation, and Go singleton joins; parallel execution
+   has not started.
 2. Define reusable, deterministic workload descriptions for T1 and T2, with the
    chain control, stable task IDs, validated dependencies, fixed aggregation order,
    and deterministic fake per-document classification. Define incremental routing,
@@ -544,7 +545,7 @@ the two document topologies differ in task decomposition as well as shape.
    test their join/partition semantics and make policy scope inspectable.
 5. Add critical-path estimation/ranking and synthetic tasks; verify readiness,
    bounds, failure shutdown, and stable report assembly before measuring.
-6. Add scalable classification/chunking and configuration, profile real CPU work,
+6. Pilot the implemented bounded classification/chunking configuration, profile real CPU work,
    then run model/resource pilots and freeze retained models and workload limits.
 7. Add the repeatable measurement harness and execute the three bounded evaluation
    tracks. Optional strategies and parameter sweeps follow only if time permits.
@@ -567,6 +568,6 @@ above are agreed now. Implementation status is described in engine.md; no benchm
 
 The mixed T1 sequential reference now includes CPU source analysis and per-document
 classification with typed results and membership-triggered registration. Before
-T2 comparisons, add the same predefined chunk/group tasks to its sequential
-reference as the parallel versions. The original one-call classification artifact
+T2 parallel comparisons, use the same predefined chunk/group tasks and
+classification representation as its implemented sequential reference. The original one-call classification artifact
 format has been replaced and is not a fair timing reference for mixed T1.

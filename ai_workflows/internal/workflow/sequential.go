@@ -119,6 +119,7 @@ func Order[V any](tasks []Task[V]) ([]Task[V], error) {
 // Expansion batches are validated atomically against all registered tasks; they
 // may reference completed or existing tasks and other tasks in the same batch,
 // but never unresolved future IDs. Existing task definitions cannot be replaced.
+// New batches are inserted immediately after their producer in definition order.
 // Failed expansions/tasks stop execution and preserve previously completed outputs.
 func Execute[V any](ctx context.Context, initial []Task[V], onStart func(Descriptor)) (Results[V], error) {
 	if _, err := Order(initial); err != nil {
@@ -131,7 +132,7 @@ func Execute[V any](ctx context.Context, initial []Task[V], onStart func(Descrip
 			return results, err
 		}
 		found := false
-		for _, task := range tasks {
+		for position, task := range tasks {
 			if _, done := results[task.ID]; done {
 				continue
 			}
@@ -167,7 +168,11 @@ func Execute[V any](ctx context.Context, initial []Task[V], onStart func(Descrip
 				if err != nil {
 					return results, fmt.Errorf("expand task %q: %w", task.ID, err)
 				}
-				candidate := append(append([]Task[V]{}, tasks...), additions...)
+				// Keep the new batch immediately after its producer in definition
+				// order. Children can advance without waiting behind unrelated roots.
+				candidate := append([]Task[V]{}, tasks[:position+1]...)
+				candidate = append(candidate, additions...)
+				candidate = append(candidate, tasks[position+1:]...)
 				if _, err := Order(candidate); err != nil {
 					return results, fmt.Errorf("expand task %q: %w", task.ID, err)
 				}

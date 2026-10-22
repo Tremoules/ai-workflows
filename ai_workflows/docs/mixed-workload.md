@@ -2,7 +2,8 @@
 
 Agreed scope revision: 2026-10-22. Mixed T1 sequential now implements CPU lexical
 analysis, per-document classification/summaries, and the complete report. T2
-chunking and parallel executors remain future work. See [engine.md](engine.md)
+sequential now reuses the CPU branch with explicit chunks and hierarchical reductions.
+Parallel executors remain future work. See [engine.md](engine.md)
 for shared architecture, [sequential T1](engine/sequential-t1.md) for implemented
 task flow/source references, and [strategy.md](strategy.md) for evaluation tracks.
 
@@ -38,7 +39,8 @@ work unchanged while adding a useful report section.
 | Assemble complete report | Go presentation | All final AI topic summaries and lexical report fields; stable topic/document ordering. |
 
 The task families are implemented for sequential T1 through typed generic tasks.
-Chunk construction is deferred to T2. Classification/summary requests use the
+T2 preparation constructs exact UTF-8-safe chunks and an explicit bounded
+classification representation; T1 uses full documents. Model requests use the
 client's conservative byte-budget guard; oversized source text fails without
 truncation. This is not an exact model tokenizer. Lexical flags are listed in the
 [README](../README.md#configuration).
@@ -167,8 +169,9 @@ late-bound topic tasks, and schema-v2 saved outputs. The supplied corpus execute
 Tests cover analytical TF-IDF fixtures, zero vectors, pair coverage, bounded top-K,
 stable rankings, validation, cancellation, and complete report joins.
 
-T2 sequential reuse is next: add chunk/document and grouped topic aggregation while
-preserving these CPU components. A parallel T2 run must later be compared with
+T2 sequential now adds chunk/document and grouped topic aggregation while
+preserving these CPU components. See its [guide](engine/sequential-t2.md) for
+classification sampling and singleton semantics. A parallel T2 run must later be compared with
 sequential T2, not sequential T1. Required future parallel executors are persistent
 worker pool, fixed fork-join, and MapReduce. See the
 [strategy](strategy.md#experiment-matrix-and-measurement-protocol) for the 48-configuration

@@ -2,8 +2,8 @@
 
 PPC (Programação Paralela e Concorrente) project exploring scheduling strategies
 for AI workflows. The current implementation is a sequential Go executor using
-local Ollama inference and CPU lexical analysis. Mixed T1 sequential execution
-is implemented; T2, parallel schedulers, and experiments remain future work.
+local Ollama inference and CPU lexical analysis. Mixed T1 and T2 sequential
+references are implemented; parallel schedulers and experiments remain future work.
 
 ## Start here
 
@@ -14,13 +14,15 @@ is implemented; T2, parallel schedulers, and experiments remain future work.
   and the index of implementation guides.
 - [Sequential T1 guide](ai_workflows/docs/engine/sequential-t1.md): concrete task
   flow, configuration, source references, and current limits.
+- [Sequential T2 guide](ai_workflows/docs/engine/sequential-t2.md): explicit chunk
+  planning, bounded classification, and hierarchical document/topic reductions.
 - [Strategy roadmap](ai_workflows/docs/design.md): execution approaches, worker
   and inference concurrency, and measurements guided by Gustavo's tips.
 - [Agreed experimental strategy](ai_workflows/docs/strategy.md): selected DAGs,
   all-strategy comparison, synchronization contracts, worker grid, and model pilots.
 - [DAG visualizations](ai_workflows/docs/topologies.md): editable Mermaid graphs
   showing both topologies, classification pipelining, and local aggregation joins.
-- [Mixed CPU/inference workload](ai_workflows/docs/mixed-workload.md): planned
+- [Mixed CPU/inference workload](ai_workflows/docs/mixed-workload.md): implemented
   lexical analysis, useful report fields, task resources, and CPU/inference overlap.
 - [Example dataset](ai_workflows/examples/document-analysis/README.md): six
   synthetic documents across three topics, with a separate classification key.
@@ -47,12 +49,13 @@ commands from the repository root on any supported platform:
 ```sh
 ollama pull qwen3:4b-instruct
 cd ai_workflows
-go run ./cmd/ai-workflows
+go run ./cmd/ai-workflows -executor sequential -topology T1
 ```
 
-The complete mixed T1 workflow runs one task at a time and saves AI topic
+The complete mixed T1/T2 workflows run one task at a time and save AI topic
 summaries, important terms, lexical overlap, and potential duplicate candidates,
-plus typed task results under `ai_workflows/output/run-*/`.
+plus typed task results under `ai_workflows/output/run-*/`. Select T2 with
+`go run ./cmd/ai-workflows -executor sequential -topology T2` from the module directory.
 
 ## Development checks
 

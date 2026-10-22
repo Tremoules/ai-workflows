@@ -1,4 +1,4 @@
-// Package analysis builds the mixed T1 classification, summaries, and CPU analysis.
+// Package analysis builds mixed T1/T2 classification, summaries, and CPU analysis.
 // It separates domain rules from both the scheduler and the inference backend.
 package analysis
 

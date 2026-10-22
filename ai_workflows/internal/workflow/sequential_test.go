@@ -132,3 +132,20 @@ func TestCancellationAfterTask(t *testing.T) {
 		t.Fatalf("expanded=%v err=%v", expanded, err)
 	}
 }
+
+// Expanded children enter definition order immediately after their producer,
+// allowing a ready child to advance before an unrelated initial root.
+func TestExpansionPreservesEarlyBranchProgress(t *testing.T) {
+	work := func(context.Context, Results[string]) (string, error) { return "ok", nil }
+	tasks := []Task[string]{
+		{ID: "prepare", Run: work, Expand: func(string) ([]Task[string], error) {
+			return []Task[string]{{ID: "child", DependsOn: []string{"prepare"}, Run: work}}, nil
+		}},
+		{ID: "unrelated", Run: work},
+	}
+	order := []string{}
+	_, err := Execute(context.Background(), tasks, func(node Descriptor) { order = append(order, node.ID) })
+	if err != nil || !reflect.DeepEqual(order, []string{"prepare", "child", "unrelated"}) {
+		t.Fatalf("order=%v error=%v", order, err)
+	}
+}

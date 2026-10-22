@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"ai_workflows/internal/analysis"
@@ -33,6 +34,12 @@ func run() error {
 	maxTokens := flag.Int("max-tokens", 1024, "Maximum generated tokens per model call")
 	timeout := flag.Duration("timeout", 5*time.Minute, "Timeout per model request, for example 5m")
 	lexicalDefaults := lexical.DefaultConfig()
+	workflowDefaults := analysis.DefaultWorkflowConfig()
+	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (only sequential is implemented)")
+	topology := flag.String("topology", workflowDefaults.Topology, "Workload topology: T1 or T2")
+	chunkBytes := flag.Int("chunk-bytes", workflowDefaults.ChunkBytes, "T2 maximum UTF-8 source bytes per chunk")
+	classificationBytes := flag.Int("classification-bytes", workflowDefaults.ClassificationBytes, "T2 maximum classification representation bytes")
+	groupSize := flag.Int("group-size", workflowDefaults.GroupSize, "T2 maximum summaries per aggregation task (at least 2)")
 	topTerms := flag.Int("top-terms", lexicalDefaults.TopTerms, "Maximum important terms per topic")
 	overlap := flag.Float64("overlap-threshold", lexicalDefaults.OverlapThreshold, "Minimum cosine score for lexical overlap")
 	duplicate := flag.Float64("duplicate-threshold", lexicalDefaults.DuplicateThreshold, "Minimum cosine score for potential duplicate candidates")
@@ -49,6 +56,10 @@ func run() error {
 	if err := lexicalConfig.Validate(); err != nil {
 		return err
 	}
+	workflowConfig := analysis.WorkflowConfig{Executor: *executor, Topology: strings.ToUpper(strings.TrimSpace(*topology)), ChunkBytes: *chunkBytes, ClassificationBytes: *classificationBytes, GroupSize: *groupSize}
+	if err := workflowConfig.Validate(); err != nil {
+		return err
+	}
 	client, err := ollama.New(*baseURL, *modelName, *contextSize, *maxTokens, *timeout)
 	if err != nil {
 		return err
@@ -59,8 +70,8 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	fmt.Printf("Mixed T1 sequential workflow: %d documents, %d topics, model %s\n", len(dataset.Documents), len(dataset.Topics), *modelName)
-	result, err := analysis.RunWithConfig(ctx, dataset, client, lexicalConfig, func(id string) { fmt.Println("Running", id) })
+	fmt.Printf("Mixed %s workflow, executor %s: %d documents, %d topics, model %s\n", workflowConfig.Topology, workflowConfig.Executor, len(dataset.Documents), len(dataset.Topics), *modelName)
+	result, err := analysis.RunConfigured(ctx, dataset, client, lexicalConfig, workflowConfig, func(id string) { fmt.Println("Running", id) })
 	if err != nil {
 		return err
 	}

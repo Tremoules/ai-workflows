@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	"ai_workflows/internal/lexical"
 	"ai_workflows/internal/workflow"
@@ -40,6 +41,7 @@ type LexicalReport struct {
 // No JSON encoding/decoding is used for communication between local tasks.
 type TaskOutput struct {
 	Prepared   *lexical.Features  `json:"prepared,omitempty"`
+	Plan       *DocumentPlan      `json:"document_plan,omitempty"`
 	Assignment *Assignment        `json:"assignment,omitempty"`
 	Membership *Classification    `json:"membership,omitempty"`
 	Summary    *Summary           `json:"summary,omitempty"`
@@ -67,6 +69,7 @@ type Result struct {
 	SchemaVersion     int                          `json:"schema_version"`
 	Topology          string                       `json:"topology"`
 	LexicalConfig     lexical.Config               `json:"lexical_config"`
+	WorkflowConfig    WorkflowConfig               `json:"workflow_config"`
 	Inference         *InferenceSettings           `json:"inference,omitempty"`
 	Classification    Classification               `json:"classification"`
 	DocumentSummaries []Summary                    `json:"document_summaries"`
@@ -86,11 +89,20 @@ func Run(ctx context.Context, dataset Dataset, model Generator, onStart func(str
 	return RunWithConfig(ctx, dataset, model, lexical.DefaultConfig(), onStart)
 }
 
-// RunWithConfig executes the complete mixed T1 graph on one goroutine. Topic
-// tasks are registered by the coordinator only after membership is finalized.
-// No workers, semaphores, chunking, benchmarks, or automatic retries are added.
+// RunWithConfig preserves the mixed T1 API for existing callers.
 func RunWithConfig(ctx context.Context, dataset Dataset, model Generator, config lexical.Config, onStart func(string)) (Result, error) {
-	result := Result{SchemaVersion: 2, Topology: "T1", LexicalConfig: config}
+	return RunConfigured(ctx, dataset, model, config, DefaultWorkflowConfig(), onStart)
+}
+
+// RunConfigured executes either mixed topology sequentially. Both share CPU work,
+// typed results, membership validation, and reports. Only inference aggregation
+// and T2's explicit classification representation/chunk plan differ.
+func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config lexical.Config, workflowConfig WorkflowConfig, onStart func(string)) (Result, error) {
+	workflowConfig.Topology = strings.ToUpper(strings.TrimSpace(workflowConfig.Topology))
+	result := Result{SchemaVersion: 2, Topology: workflowConfig.Topology, LexicalConfig: config, WorkflowConfig: workflowConfig}
+	if err := workflowConfig.Validate(); err != nil {
+		return result, err
+	}
 	if err := dataset.Validate(); err != nil {
 		return result, err
 	}
@@ -103,7 +115,7 @@ func RunWithConfig(ctx context.Context, dataset Dataset, model Generator, config
 	// Canonicalize a copy; callers retain ownership of their dataset ordering.
 	dataset.Documents = append([]Document{}, dataset.Documents...)
 	sort.Slice(dataset.Documents, func(i, j int) bool { return dataset.Documents[i].ID < dataset.Documents[j].ID })
-	tasks := buildInitialTasks(dataset, model, config)
+	tasks := buildInitialTasks(dataset, model, config, workflowConfig)
 	outputs, err := workflow.Execute(ctx, tasks, func(descriptor workflow.Descriptor) {
 		result.Execution = append(result.Execution, descriptor)
 		if onStart != nil {
@@ -130,22 +142,41 @@ func RunWithConfig(ctx context.Context, dataset Dataset, model Generator, config
 
 // buildInitialTasks exposes all source and lexical work before classification.
 // A document summary depends on its own classification, never the membership gate.
-func buildInitialTasks(dataset Dataset, model Generator, config lexical.Config) []task {
+func buildInitialTasks(dataset Dataset, model Generator, config lexical.Config, workflowConfig WorkflowConfig) []task {
 	tasks := []task{}
 	classifyIDs := []string{}
 	for _, document := range dataset.Documents {
 		prepareID, classifyID, summaryID := "prepare:"+document.ID, "classify:"+document.ID, "summarize:"+document.ID
 		classifyIDs = append(classifyIDs, classifyID)
-		tasks = append(tasks, task{ID: prepareID, Resource: workflow.CPU, Run: func(ctx context.Context, _ inputs) (TaskOutput, error) {
+		preparation := task{ID: prepareID, Resource: workflow.CPU, Run: func(ctx context.Context, _ inputs) (TaskOutput, error) {
 			prepared, err := lexical.Prepare(ctx, document.Text)
-			return TaskOutput{Prepared: &prepared}, err
-		}})
+			if err != nil {
+				return TaskOutput{}, err
+			}
+			output := TaskOutput{Prepared: &prepared}
+			if workflowConfig.Topology == "T2" {
+				plan, err := planDocument(ctx, prepared.Text, workflowConfig)
+				if err != nil {
+					return TaskOutput{}, err
+				}
+				output.Plan = &plan
+			}
+			return output, nil
+		}}
+		if workflowConfig.Topology == "T2" {
+			preparation.Expand = func(output TaskOutput) ([]task, error) {
+				return buildDocumentTasks(document.ID, *output.Plan, workflowConfig, model), nil
+			}
+		}
+		tasks = append(tasks, preparation)
 		tasks = append(tasks, classificationTask(document.ID, dataset.Topics, prepareID, classifyID, model))
-		tasks = append(tasks, task{ID: summaryID, Resource: workflow.Inference, DependsOn: []string{prepareID, classifyID}, Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
-			source := Document{ID: document.ID, Text: in[prepareID].Prepared.Text}
-			text, err := generate(ctx, model, "Summarize the document in 80-120 English words. Preserve important facts and limitations. Return plain prose without a heading.", source, nil)
-			return TaskOutput{Summary: &Summary{document.ID, text}}, err
-		}})
+		if workflowConfig.Topology == "T1" {
+			tasks = append(tasks, task{ID: summaryID, Resource: workflow.Inference, DependsOn: []string{prepareID, classifyID}, Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
+				source := Document{ID: document.ID, Text: in[prepareID].Prepared.Text}
+				text, err := generate(ctx, model, "Summarize the document in 80-120 English words. Preserve important facts and limitations. Return plain prose without a heading.", source, nil)
+				return TaskOutput{Summary: &Summary{document.ID, text}}, err
+			}})
+		}
 	}
 	tasks = append(tasks, buildSourceAnalysisTasks(dataset, config)...)
 	tasks = append(tasks, task{ID: "membership", Resource: workflow.Coordination, DependsOn: classifyIDs, Run: func(_ context.Context, in inputs) (TaskOutput, error) {
@@ -158,7 +189,7 @@ func buildInitialTasks(dataset Dataset, model Generator, config lexical.Config) 
 		}
 		return TaskOutput{Membership: &membership}, nil
 	}, Expand: func(output TaskOutput) ([]task, error) {
-		return buildTopicTasks(dataset, *output.Membership, model, config), nil
+		return buildTopicTasks(dataset, *output.Membership, model, config, workflowConfig), nil
 	}})
 	return tasks
 }

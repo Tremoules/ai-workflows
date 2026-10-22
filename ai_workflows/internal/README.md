@@ -1,8 +1,9 @@
 # Internal packages
 
-The implemented workflow is mixed T1 sequential. [T2 and parallel executors](../docs/strategy.md)
+Mixed T1 and T2 sequential workflows are implemented. [Parallel executors](../docs/strategy.md)
 are planned. See the [engine overview](../docs/engine.md) for shared contracts and
-the [sequential T1 guide](../docs/engine/sequential-t1.md) for source references.
+the [sequential T1](../docs/engine/sequential-t1.md) and
+[sequential T2](../docs/engine/sequential-t2.md) guides for source references.
 
 ```text
 CLI -> analysis -> workflow
@@ -22,7 +23,8 @@ starts no worker goroutines and requires no semaphore.
 in definition order. This stable baseline is not a concurrent FIFO ready queue.
 After a successful task, its expansion callback executes in the coordinator and
 returns a whole registration batch. The combined graph is validated atomically;
-new tasks may refer to existing/completed tasks or siblings in that batch, not
+batches enter definition order immediately after their producer, allowing early
+branch progress. New tasks may refer to existing/completed tasks or siblings in that batch, not
 unregistered future IDs. Existing tasks cannot be replaced.
 
 Dependency maps and descriptor slices are copied. Payload maps/slices are not
@@ -42,7 +44,8 @@ return exact counts and bounded top-K candidates, not a dense similarity matrix.
 
 `buildInitialTasks` registers per-document preparation/classification/summary work,
 corpus statistics, vectors, pair batches, overlap merging, and membership joining.
-Once all assignments are valid, the membership task's expansion registers topic
+T2 preparation also registers chunk summaries and document reduction trees after
+CPU planning. Once all assignments are valid, membership expansion registers topic
 combinations, topic terms, lexical report assembly, and final presentation.
 
 Task payloads are `TaskOutput`, a typed union. Its fields have concrete structs;
@@ -50,6 +53,10 @@ local tasks never encode/decode JSON to communicate. Serialization occurs at the
 inference and filesystem boundaries only. A document's summary has no global
 classification barrier. Topic combinations see their own summaries; topic terms
 see their own vectors. Report assembly depends on both the AI and CPU branches.
+
+T2 uses deterministic byte chunks, explicitly recorded classification excerpts,
+and fixed-fan-in document/topic trees; singleton joins use Go pass-throughs. See
+[sequential T2](../docs/engine/sequential-t2.md) for details.
 
 The CLI saves only successful results. `results.json` is schema version 2 and
 includes typed outputs, settings, and resolved execution descriptors. Descriptors

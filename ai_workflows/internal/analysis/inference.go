@@ -48,10 +48,20 @@ func classificationTask(documentID string, topics []Topic, prepareID, classifyID
 		},
 	})
 	return task{ID: classifyID, Resource: workflow.Inference, DependsOn: []string{prepareID}, Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
+		text := in[prepareID].Prepared.Text
+		var representation *ClassificationSource
+		if plan := in[prepareID].Plan; plan != nil {
+			text = plan.Classification.Text
+			metadata := plan.Classification
+			metadata.Text = ""
+			representation = &metadata
+		}
 		source := struct {
-			Topics   []Topic  `json:"topics"`
-			Document Document `json:"document"`
-		}{topics, Document{ID: documentID, Text: in[prepareID].Prepared.Text}}
+			Topics         []Topic               `json:"topics"`
+			Document       Document              `json:"document"`
+			Representation *ClassificationSource `json:"representation,omitempty"`
+		}{topics, Document{ID: documentID, Text: text}, representation}
+
 		answer, err := generate(ctx, model, "Classify this document into exactly one of the allowed topics by content. Copy its document ID exactly; do not assume equal topic sizes.", source, schema)
 		if err != nil {
 			return TaskOutput{}, err

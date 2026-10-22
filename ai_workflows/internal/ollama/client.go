@@ -55,7 +55,7 @@ func (c *Client) Generate(ctx context.Context, prompt string, schema json.RawMes
 	// bytes as a conservative input proxy while a model-specific tokenizer is absent.
 	budget := c.contextSize - c.maxTokens - TemplateReserve
 	if len(prompt)+len(systemPrompt) > budget {
-		return "", fmt.Errorf("prompt exceeds conservative input budget (%d bytes > %d); increase -context or reduce source size; T1 does not chunk or truncate inputs", len(prompt)+len(systemPrompt), budget)
+		return "", fmt.Errorf("prompt exceeds conservative input budget (%d bytes > %d); increase -context or reduce source/group size; inputs are never implicitly truncated", len(prompt)+len(systemPrompt), budget)
 	}
 	payload := struct {
 		Model   string          `json:"model"`
