@@ -117,6 +117,10 @@ configuration, resolved dependency/resource descriptors, and execution order.
 These descriptors are not a timed trace. Saving can leave partial artifacts if
 filesystem writes fail; it does not overwrite previous runs.
 
+The [run-record plan](run-records.md) proposes a separate `run.json` for complete
+configuration, environment, outcome, and metrics. It defines timing boundaries and
+failure persistence; this manifest and instrumentation are not implemented yet.
+
 Tests use deterministic CPU fixtures, fake inference, and local HTTP servers.
 Shared checks cover invalid graphs, dependency isolation, runtime registration,
 cancellation, and result ownership. Domain/executor-specific checks and numerical

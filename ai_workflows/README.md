@@ -71,6 +71,10 @@ singletons, and empty inputs. All plans and resolved dependencies are saved.
 
 ## Outputs
 
+The [run-record and measurement plan](docs/run-records.md) defines a future
+`run.json` containing complete configuration, environment, outcome, and metrics.
+It is a design document; the current artifacts below contain no timing data.
+
 Every successful run creates a new `output/run-*/` directory:
 
 - `report.md`: AI topic summaries plus CPU lexical findings.
