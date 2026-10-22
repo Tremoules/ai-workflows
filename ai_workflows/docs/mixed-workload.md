@@ -116,7 +116,7 @@ Model-readable text retains its case/punctuation. Raw term counts are weighted
 by `ln((N+1)/(df+1))+1`, then L2-normalized. Empty vectors score zero. Topic terms
 sum normalized source-vector weights in sorted document order, with term text
 breaking score ties. There is no stemming, accent folding, or language detection.
-See the [lexical algorithm README](../internal/lexical/README.md) for exact rules.
+See the [lexical algorithm README](../engine/internal/lexical/README.md) for exact rules.
 These implementation defaults still need pilot validation before final experiments.
 
 Partition unordered document pairs into deterministic bounded batches. Each pair

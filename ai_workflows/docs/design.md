@@ -305,13 +305,13 @@ primary timing boundary, which includes classification through report completion
 
 Reusable implemented boundaries now include:
 
-- [Typed tasks and registration](../internal/workflow/sequential.go): generic results,
+- [Typed tasks and registration](../engine/internal/workflow/sequential.go): generic results,
   resource descriptors, validation, and coordinator-side expansion batches.
-- [Mixed T1 construction](../internal/analysis/run.go): per-document tasks and the
-  membership join; [topic.go](../internal/analysis/topic.go) registers routed topic work.
-- [CPU algorithms](../internal/lexical/README.md): versioned feature/weighting rules,
+- [Mixed T1 construction](../engine/internal/analysis/run.go): per-document tasks and the
+  membership join; [topic.go](../engine/internal/analysis/topic.go) registers routed topic work.
+- [CPU algorithms](../engine/internal/lexical/README.md): versioned feature/weighting rules,
   pair batches, bounded findings, and deterministic reductions.
-- [Inference boundary](../internal/analysis/inference.go): per-document schemas and
+- [Inference boundary](../engine/internal/analysis/inference.go): per-document schemas and
   prompts; the model client and fakes can be reused by later executors.
 
 Future needs include executor selection, bounded dispatch, synchronized results

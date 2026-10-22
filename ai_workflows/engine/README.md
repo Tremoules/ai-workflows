@@ -1,0 +1,38 @@
+# Go engine
+
+This directory is the Go module root. `cmd/` contains the executable entry point,
+`internal/` contains production packages, and `tests/` mirrors their structure.
+The module remains `ai_workflows`, so existing Go import paths are unchanged.
+
+Run these commands from this directory:
+
+```sh
+go run ./cmd/ai-workflows -executor sequential -topology T1
+go run ./cmd/ai-workflows -executor sequential -topology T2
+go test ./...
+go vet ./...
+```
+
+Default inputs are in `../data/examples/document-analysis`; successful runs go
+to `../output/runs/run-*`. Paths resolve from the working directory, including
+when running a compiled executable. Pass explicit `-dataset` and `-output` paths
+when running from another location.
+
+Build on Windows:
+
+```powershell
+go build -o ../output/bin/ai-workflows.exe ./cmd/ai-workflows
+..\output\bin\ai-workflows.exe -executor sequential -topology T1
+```
+
+Build on Linux or macOS:
+
+```sh
+go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
+../output/bin/ai-workflows -executor sequential -topology T1
+```
+
+See the [project README](../README.md) for all flags and behavior,
+the [setup guide](../docs/setup.md) for platform installation,
+the [internal package guide](internal/README.md) for implementation boundaries,
+and the [testing guide](tests/README.md) for fixtures and coverage commands.

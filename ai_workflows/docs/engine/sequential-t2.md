@@ -7,7 +7,7 @@ policy, inference semaphore, work stealing, or benchmark runner is introduced.
 
 ## Run and configuration
 
-From `ai_workflows/`:
+From `ai_workflows/engine/`:
 
 ```sh
 go run ./cmd/ai-workflows -executor sequential -topology T2
@@ -29,7 +29,7 @@ These values define the workload, not the scheduler. T2 limits are ignored by T1
 work construction, but must still be valid configuration. They are development
 settings pending resource/quality pilots, not final experimental parameters.
 
-[RunConfigured](../../internal/analysis/run.go#L100) selects the topology, canonicalizes document order, executes it, and collects
+[RunConfigured](../../engine/internal/analysis/run.go#L100) selects the topology, canonicalizes document order, executes it, and collects
 the same typed final result/report fields. `workflow_config` records the executor, topology
 and byte/group parameters in the schema-v2 artifact. This is an additive artifact
 field; chunk plans and intermediate summaries are also preserved in task outputs.
@@ -37,7 +37,7 @@ field; chunk plans and intermediate summaries are also preserved in task outputs
 ## Preparation and source coverage
 
 T2's CPU preparation task computes the same full-source lexical features as T1,
-then calls [planDocument](../../internal/analysis/planning.go#L84). The plan stores chunking version, every chunk's 1-based index,
+then calls [planDocument](../../engine/internal/analysis/planning.go#L84). The plan stores chunking version, every chunk's 1-based index,
 exact byte range, source text, and the classification representation/provenance.
 Preparation happens inside the scheduled CPU task, not eagerly during loading.
 
@@ -53,7 +53,7 @@ The final document root transitively depends on all its chunks.
 
 ## Bounded per-document classification
 
-[classificationSource](../../internal/analysis/planning.go#L115) uses the full prepared document if it fits `classification-bytes`.
+[classificationSource](../../engine/internal/analysis/planning.go#L115) uses the full prepared document if it fits `classification-bytes`.
 Otherwise it selects UTF-8-safe head, middle, and tail windows, joins them with
 explicit `[...]` omission markers, and records method `head-middle-tail-v1`,
 original byte count, and selected ranges. The complete representation including
@@ -74,7 +74,7 @@ and topics; a representation cap alone cannot guarantee context fit.
 
 Initial tasks include each preparation and classification, the shared CPU graph,
 and membership joining. After preparation, its coordinator-side expansion calls
-[buildDocumentTasks](../../internal/analysis/hierarchy.go#L83) to register chunk summaries and the document reduction tree as one
+[buildDocumentTasks](../../engine/internal/analysis/hierarchy.go#L83) to register chunk summaries and the document reduction tree as one
 validated batch. References to the already registered classification are valid.
 
 ```text
@@ -98,12 +98,12 @@ reuse the T1 interfaces.
 
 ## Bounded document and topic reductions
 
-[buildReductionTree](../../internal/analysis/hierarchy.go#L22) groups canonically ordered child IDs into consecutive groups of at most
+[buildReductionTree](../../engine/internal/analysis/hierarchy.go#L22) groups canonically ordered child IDs into consecutive groups of at most
 `group-size`. When there are more children than one final request can accept,
 create an intermediate level, then repeat until the root fits. Group IDs and input
 order are deterministic and recorded, independent of completion order and outputs.
 
-[reductionTask](../../internal/analysis/hierarchy.go#L44) distinguishes document and topic semantics. Nodes with multiple inputs
+[reductionTask](../../engine/internal/analysis/hierarchy.go#L44) distinguishes document and topic semantics. Nodes with multiple inputs
 call Ollama using only those input summaries; intermediate/document nodes request
 80-120 words, while a multi-input final topic root requests 150-200. Single-input
 joins pass their text through in Go. Empty topics produce the T1 no-documents
@@ -128,7 +128,7 @@ summarize:a + summarize:b -> topic group 1 --+
 summarize:c + summarize:d -> topic group 2 --+
 ```
 
-[buildTopicTasks](../../internal/analysis/topic.go#L13) builds topic trees only after all classifications pass membership
+[buildTopicTasks](../../engine/internal/analysis/topic.go#L13) builds topic trees only after all classifications pass membership
 validation. Every topic-group task requires membership plus its own child inputs.
 Group 1 need not wait for group 2's document summaries. The final topic root joins
 its own group results, not other topics. A topic with one document simply passes
@@ -141,7 +141,7 @@ fail the shared input-budget check; adjust context/group/output settings explici
 
 ## Shared CPU analysis, report, and artifacts
 
-[buildSourceAnalysisTasks](../../internal/analysis/cpu.go#L15) is unchanged between T1 and T2 for the same full source corpus. Vectors,
+[buildSourceAnalysisTasks](../../engine/internal/analysis/cpu.go#L15) is unchanged between T1 and T2 for the same full source corpus. Vectors,
 all unordered pair comparisons, important terms, overlap thresholds, and report
 limits do not depend on classification excerpts or chunk boundaries. With identical
 assignments, CPU report fields are identical across topologies; live classification

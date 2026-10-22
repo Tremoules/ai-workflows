@@ -41,11 +41,11 @@ CLI -> domain workflow builder -> executor -> task implementations
 
 | Component | Responsibility | Current source |
 | --- | --- | --- |
-| CLI | Configuration, input paths, cancellation, invocation, saving | [cmd/ai-workflows](../cmd/ai-workflows/main.go) |
-| Domain workflow | Task construction, classification rules, topic routing, report content | [internal/analysis](../internal/analysis/run.go) |
-| Workflow engine | Typed task contracts, dependency validation, registration, execution | [internal/workflow](../internal/workflow/sequential.go) |
-| CPU algorithms | Source features, weighting, comparisons, stable reductions | [internal/lexical](../internal/lexical/README.md) |
-| Inference transport | Cancellable HTTP requests and response/input checks | [internal/ollama](../internal/ollama/client.go) |
+| CLI | Configuration, input paths, cancellation, invocation, saving | [cmd/ai-workflows](../engine/cmd/ai-workflows/main.go) |
+| Domain workflow | Task construction, classification rules, topic routing, report content | [internal/analysis](../engine/internal/analysis/run.go) |
+| Workflow engine | Typed task contracts, dependency validation, registration, execution | [internal/workflow](../engine/internal/workflow/sequential.go) |
+| CPU algorithms | Source features, weighting, comparisons, stable reductions | [internal/lexical](../engine/internal/lexical/README.md) |
+| Inference transport | Cancellable HTTP requests and response/input checks | [internal/ollama](../engine/internal/ollama/client.go) |
 
 The generic workflow package has no document, model, or filesystem dependency.
 The domain uses a small `Generator` interface, allowing fake inference in tests.
@@ -122,18 +122,18 @@ configuration, environment, outcome, and metrics. It defines timing boundaries a
 failure persistence; this manifest and instrumentation are not implemented yet.
 
 Tests use deterministic CPU fixtures, fake inference, and local HTTP servers.
-All suites live in the mirrored [tests/internal tree](../tests/README.md), separate
+All suites live in the mirrored [tests/internal tree](../engine/tests/README.md), separate
 from production packages, and exercise their public interfaces.
 Shared checks cover invalid graphs, dependency isolation, runtime registration,
 cancellation, and result ownership. Domain/executor-specific checks and numerical
 rules are documented alongside their implementation.
 
-Run checks from `ai_workflows/`:
+Run checks from `ai_workflows/engine/`:
 
 ```sh
 go test ./...
 go vet ./...
-go build ./cmd/ai-workflows
+go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
 ```
 
 ## Documentation layout and maintenance
@@ -156,6 +156,6 @@ references in the appropriate detailed guide. Update both status and links when
 adding a guide, and refresh source anchors when code moves.
 
 Related documents: [mixed workload](mixed-workload.md), [topology diagrams](topologies.md),
-[CPU algorithm specification](../internal/lexical/README.md), and
+[CPU algorithm specification](../engine/internal/lexical/README.md), and
 [experimental strategy](strategy.md). These separate application behavior from
 experimental plans and future capabilities.

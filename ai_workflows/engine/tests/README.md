@@ -29,12 +29,12 @@ symlinks/build tricks.
 
 ## Run checks
 
-From `ai_workflows/`, on Windows, Linux, or macOS:
+From `ai_workflows/engine/`, on Windows, Linux, or macOS:
 
 ```sh
 go test ./...
 go vet ./...
-go build ./cmd/ai-workflows
+go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
 ```
 
 The standard recursive test command discovers every suite. To select tests:
@@ -65,11 +65,11 @@ model download, GPU, or internet connection is required. No test measures model
 quality or benchmark speedup.
 
 The repository fixture stays in
-[examples/document-analysis](../examples/document-analysis/README.md), where it
+[examples/document-analysis](../../data/examples/document-analysis/README.md), where it
 also serves as the runnable example. Its answer key is read only by tests.
 The dataset test resolves that fixture relative to its own package directory,
 as Go runs each test package from that directory. Temporary test artifacts are
-kept out of normal `output/` run folders.
+kept out of normal `../output/runs/` run folders.
 
 Add future suites under the same mirrored tree, for example `tests/cmd/...` or
 `tests/internal/<new package>/`. Use `_test.go` for test-only helpers and keep

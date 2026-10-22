@@ -253,7 +253,7 @@ func TestSingleZeroVectorDocument(t *testing.T) {
 // The repository dataset must load independently of its answer key, which is
 // checked here as a development fixture, never passed to inference by Load.
 func TestExampleDataset(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "examples", "document-analysis")
+	root := filepath.Join("..", "..", "..", "..", "data", "examples", "document-analysis")
 	dataset, err := analysis.Load(root)
 	if err != nil {
 		t.Fatal(err)

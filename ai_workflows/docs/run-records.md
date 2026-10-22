@@ -8,7 +8,7 @@ and applies to every executor/topology combination.
 ## Artifact layout
 
 ```text
-output/run-<unique ID>/
+output/runs/run-<unique ID>/
   run.json       Run identity, resolved configuration, environment, and metrics
   results.json   Detailed domain outputs and resolved task graph on success
   report.md      Human-readable analysis findings on success

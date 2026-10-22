@@ -17,12 +17,12 @@ From the repository root:
 
 ```sh
 ollama pull qwen3:4b-instruct
-cd ai_workflows
+cd ai_workflows/engine
 go run ./cmd/ai-workflows -executor sequential -topology T1
 go run ./cmd/ai-workflows -executor sequential -topology T2
 ```
 
-If already in `ai_workflows`, run only `go run ./cmd/ai-workflows`. Use
+If already in `ai_workflows/engine`, run only `go run ./cmd/ai-workflows`. Use
 `go run ./cmd/ai-workflows -help` for all options. The executable entry point is
 `cmd/ai-workflows`, so `go run .` is not supported.
 
@@ -75,7 +75,7 @@ The [run-record and measurement plan](docs/run-records.md) defines a future
 `run.json` containing complete configuration, environment, outcome, and metrics.
 It is a design document; the current artifacts below contain no timing data.
 
-Every successful run creates a new `output/run-*/` directory:
+Every successful run creates a new `../output/runs/run-*/` directory:
 
 - `report.md`: AI topic summaries plus CPU lexical findings.
 - `results.json`: **schema version 2**, typed task outputs, classification,
@@ -102,8 +102,8 @@ leave partially written artifacts. There is no checkpoint/resume mechanism.
 | `-chunk-bytes` | `1800` | T2 maximum source bytes per UTF-8-safe chunk |
 | `-classification-bytes` | `2400` | T2 maximum full/sampled classification representation bytes |
 | `-group-size` | `2` | T2 maximum input summaries per reduction |
-| `-dataset` | `examples/document-analysis` | Directory containing `topics.json` and `documents/*.txt` |
-| `-output` | `output` | Parent for fresh run directories |
+| `-dataset` | `../data/examples/document-analysis` | Directory containing `topics.json` and `documents/*.txt` |
+| `-output` | `../output/runs` | Parent for fresh run directories |
 | `-ollama-url` | `http://localhost:11434` | Local inference API base URL |
 | `-model` | `qwen3:4b-instruct` | Downloaded model tag |
 | `-context` | `8192` | Requested context window |
@@ -155,14 +155,22 @@ changes are introduced. Model loading may still happen naturally on the first ca
 
 ## Organization and documentation
 
+The [engine directory](engine/README.md) is the Go module root; run Go commands
+there. [Input data](data/README.md), documentation, and generated output are siblings
+of the module. Default paths below assume `ai_workflows/engine/` as the working
+directory. Existing local run folders have moved under `output/runs/`.
+
 ```text
-cmd/ai-workflows/     CLI configuration and cancellation
-internal/workflow/   Generic typed tasks, graph validation, sequential execution
-internal/lexical/    CPU features, TF-IDF, similarity, batches, deterministic ranking
-internal/analysis/   T1/T2 construction, chunk plans, reductions, reports, saving
-tests/internal/      Test suites mirroring the production internal packages
-internal/ollama/     Cancellable HTTP transport and prompt/response checks
-examples/           Synthetic source documents and separate classification key
+docs/                    Architecture, setup, and strategy guides
+engine/
+  go.mod                 Go module definition
+  cmd/ai-workflows/       CLI configuration and cancellation
+  internal/              Workflow, analysis, lexical algorithms, Ollama transport
+  tests/internal/        Test suites mirroring production packages
+data/examples/           Synthetic inputs and separate classification key
+output/
+  bin/                   Generated executables (ignored)
+  runs/                  Generated run artifacts (ignored)
 ```
 
 - [Engine overview](docs/engine.md): shared architecture, contracts, and guide index.
@@ -170,27 +178,27 @@ examples/           Synthetic source documents and separate classification key
   configuration, source references, and limitations.
 - [Sequential T2 walkthrough](docs/engine/sequential-t2.md): source coverage,
   classification representation, bounded reductions, and singleton behavior.
-- [Internal packages](internal/README.md): ownership and execution boundaries.
-- [Testing guide](tests/README.md): mirrored suites, fixtures, and coverage commands.
-- [Lexical algorithm](internal/lexical/README.md): exact v1 rules and limitations.
+- [Internal packages](engine/internal/README.md): ownership and execution boundaries.
+- [Testing guide](engine/tests/README.md): mirrored suites, fixtures, and coverage commands.
+- [Lexical algorithm](engine/internal/lexical/README.md): exact v1 rules and limitations.
 - [Mixed-workload contract](docs/mixed-workload.md): CPU/inference dependencies.
 - [Topology diagrams](docs/topologies.md): T1 and T2 with the common CPU branch.
 - [Experimental strategy](docs/strategy.md): three executors, 48-configuration core,
   three evaluation tracks, and model pilots; no experiments are implemented yet.
-- [Dataset](examples/document-analysis/README.md): source provenance and answer key.
+- [Dataset](data/examples/document-analysis/README.md): source provenance and answer key.
 
 ## Checks
 
-From this module directory:
+From `ai_workflows/engine/`:
 
 ```sh
 go test ./...
 go vet ./...
-go build ./cmd/ai-workflows
+go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
 ```
 
 Tests live under `tests/internal/`, mirroring production packages. The
-[testing guide](tests/README.md) covers suite selection and cross-package coverage.
+[testing guide](engine/tests/README.md) covers suite selection and cross-package coverage.
 Tests use fake inference and local HTTP servers, not a GPU or downloaded model.
 They cover graph expansion/validation, input isolation, cancellation, classification,
 CPU formulas, pair coverage/top-K reductions, zero vectors, report joins, and saved

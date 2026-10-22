@@ -2,7 +2,7 @@
 /output/
 *.exe
 # Unix executable produced by go build, and explicit build output directories.
-/ai-workflows
-/bin/
+/engine/ai-workflows
+/engine/bin/
 *.test
 coverage.out

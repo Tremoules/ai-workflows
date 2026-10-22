@@ -24,10 +24,10 @@ func main() {
 }
 
 // run configures a single sequential execution. Relative paths are resolved
-// against the current directory; examples assume the ai_workflows module root.
+// against the current directory; examples assume the ai_workflows/engine module root.
 func run() error {
-	datasetPath := flag.String("dataset", "examples/document-analysis", "Directory containing topics.json and documents/*.txt")
-	outputPath := flag.String("output", "output", "Parent directory for successful run artifacts")
+	datasetPath := flag.String("dataset", "../data/examples/document-analysis", "Directory containing topics.json and documents/*.txt")
+	outputPath := flag.String("output", "../output/runs", "Parent directory for successful run artifacts")
 	baseURL := flag.String("ollama-url", "http://localhost:11434", "Ollama server URL")
 	modelName := flag.String("model", "qwen3:4b-instruct", "Local Ollama model")
 	contextSize := flag.Int("context", 8192, "Context window in tokens, including source text and output")

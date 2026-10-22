@@ -8,7 +8,7 @@ the executor performs.
 ## Requirements and scope
 
 - Git to clone the repository, or an existing copy of its files.
-- Go **1.27.2 or newer**, matching the minimum version in `../go.mod`.
+- Go **1.27.2 or newer**, matching the minimum version in `../engine/go.mod`.
 - Ollama with support for `qwen3:4b-instruct` and structured JSON output.
 - Enough memory for the model and the configured context. The model download is
   approximately 2.5 GB; installed tools and inference require additional space.
@@ -190,11 +190,12 @@ From the repository root, enter the existing Go module and run it. The commands
 below work in PowerShell, Bash, and Zsh:
 
 ```sh
-cd ai_workflows
+cd ai_workflows/engine
 go run ./cmd/ai-workflows -executor sequential -topology T1
 ```
 
-Do not enter `ai_workflows` twice if your terminal is already there. No hosted
+If already in `ai_workflows/`, enter `engine/`; if already in
+`ai_workflows/engine/`, run the Go command directly. No hosted
 repository URL is assumed in this guide; if cloning from a remote later, use the
 actual URL and enter the resulting checkout first.
 
@@ -221,7 +222,7 @@ original standalone 4096-token installation test.
 
 ## Build and test
 
-From `ai_workflows/`, checks are the same on every platform and do not need Ollama:
+From `ai_workflows/engine/`, checks are the same on every platform and do not need Ollama:
 
 ```sh
 go test ./...
@@ -231,19 +232,19 @@ go vet ./...
 To build and run a binary on Windows:
 
 ```powershell
-go build -o ai-workflows.exe ./cmd/ai-workflows
-.\ai-workflows.exe
+go build -o ../output/bin/ai-workflows.exe ./cmd/ai-workflows
+..\output\bin\ai-workflows.exe
 ```
 
 On Debian, Arch Linux, or macOS:
 
 ```sh
-go build -o ai-workflows ./cmd/ai-workflows
-./ai-workflows
+go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
+../output/bin/ai-workflows
 ```
 
 Build on the target platform for native execution. The generated binaries and
-default `output/` directory are ignored by Git. Input paths are relative to the
+default `../output/runs/` directory are ignored by Git. Input paths are relative to the
 working directory, not the executable; run from the module root or pass explicit
 `-dataset` and `-output` paths.
 
@@ -253,7 +254,7 @@ List flags or choose explicit inputs:
 
 ```sh
 go run ./cmd/ai-workflows -help
-go run ./cmd/ai-workflows -dataset examples/document-analysis -output output
+go run ./cmd/ai-workflows -dataset ../data/examples/document-analysis -output ../output/runs
 go run ./cmd/ai-workflows -model qwen3:4b-instruct -context 8192 -max-tokens 1024 -timeout 5m
 ```
 
@@ -268,7 +269,7 @@ go run ./cmd/ai-workflows -model qwen3:4b-instruct -context 8192 -max-tokens 102
   of starting another `ollama serve`.
 - **Model not found:** run `ollama pull qwen3:4b-instruct` against the same server
   used by the executor. For a remote server, download its model on that server.
-- **Cannot find topics or documents:** run from `ai_workflows/` or set `-dataset`
+- **Cannot find topics or documents:** run from `ai_workflows/engine/` or set `-dataset`
   to the full dataset path. Paths containing spaces need quotes.
 - **Output token limit reached:** increase `-max-tokens`, retaining enough context
   for the input. This error deliberately stops the run rather than saving an

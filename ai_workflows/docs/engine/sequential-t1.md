@@ -10,24 +10,24 @@ functions; update line anchors when the source moves.
 
 ## Entry point and configuration
 
-From `ai_workflows/`:
+From `ai_workflows/engine/`:
 
 ```sh
 go run ./cmd/ai-workflows -executor sequential -topology T1
 go run ./cmd/ai-workflows -help
 ```
 
-[CLI run](../../cmd/ai-workflows/main.go#L28) parses transport/generation, executor, topology, and lexical settings, validates
+[CLI run](../../engine/cmd/ai-workflows/main.go#L28) parses transport/generation, executor, topology, and lexical settings, validates
 configuration, loads the dataset, attaches Ctrl+C cancellation, runs mixed T1, and
 saves a successful result. The [README](../../README.md#configuration) lists defaults.
 The client does not download models, alter server parallelism, or warm up a model.
 `sequential` is the default executor and T1 is the default topology; use `-topology T1` explicitly or `-topology T2` for the other
 reference. There are no worker-count or parallel-policy flags.
 
-[Load](../../internal/analysis/dataset.go#L65) reads `topics.json` and direct UTF-8 `.txt` children of `documents/`.
+[Load](../../engine/internal/analysis/dataset.go#L65) reads `topics.json` and direct UTF-8 `.txt` children of `documents/`.
 Unknown JSON fields, trailing values, empty datasets/fields, duplicate IDs, and
 invalid source UTF-8 are rejected. The answer key is never loaded by the program.
-[RunConfigured](../../internal/analysis/run.go#L100) copies and sorts documents by ID; configured topic order remains the
+[RunConfigured](../../engine/internal/analysis/run.go#L100) copies and sorts documents by ID; configured topic order remains the
 presentation order. CPU preparation happens in tasks, not eagerly during loading.
 
 ## Shared engine contracts
@@ -47,7 +47,7 @@ to callers, while the CLI saves only a complete successful workflow.
 
 ## Initial graph
 
-[buildInitialTasks](../../internal/analysis/run.go#L145) registers these task families:
+[buildInitialTasks](../../engine/internal/analysis/run.go#L145) registers these task families:
 
 | ID | Resource | Dependencies |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ sorted document. This makes the sequential order `prepare:doc01`,
 `classify:doc01`, `summarize:doc01`, then the next document. There is no global
 classification-to-summary barrier. Future dispatchers can overlap ready branches.
 
-[classificationTask](../../internal/analysis/inference.go#L36) sends one document plus allowed topics. Its JSON schema enumerates the
+[classificationTask](../../engine/internal/analysis/inference.go#L36) sends one document plus allowed topics. Its JSON schema enumerates the
 exact document ID and valid topic IDs. Returned JSON is independently decoded and
 validated; missing/wrong IDs or extra fields fail before that document summary.
 Summary prompts request 80-120 words and receive only that document's prepared text.
@@ -77,7 +77,7 @@ labels or assuming two documents per topic.
 
 ## Late-bound topic and report tasks
 
-[buildTopicTasks](../../internal/analysis/topic.go#L13) registers one atomic batch after membership finalization:
+[buildTopicTasks](../../engine/internal/analysis/topic.go#L13) registers one atomic batch after membership finalization:
 
 | ID | Resource | Dependencies and output |
 | --- | --- | --- |
@@ -93,27 +93,27 @@ assignment response order or future completion order.
 
 ## CPU source analysis
 
-[Prepare](../../internal/lexical/features.go#L56) preserves model-readable case/punctuation and separately produces filtered
-lexical counts. [Statistics](../../internal/lexical/features.go#L89) reduces per-document presence into corpus document
-frequencies. [BuildVector](../../internal/lexical/features.go#L104) computes smoothed TF-IDF and L2-normalized sparse vectors.
-[Compare](../../internal/lexical/pairs.go#L93) handles canonical pairs in fixed batches; [Merge](../../internal/lexical/pairs.go#L129) retains exact counts
+[Prepare](../../engine/internal/lexical/features.go#L56) preserves model-readable case/punctuation and separately produces filtered
+lexical counts. [Statistics](../../engine/internal/lexical/features.go#L89) reduces per-document presence into corpus document
+frequencies. [BuildVector](../../engine/internal/lexical/features.go#L104) computes smoothed TF-IDF and L2-normalized sparse vectors.
+[Compare](../../engine/internal/lexical/pairs.go#L93) handles canonical pairs in fixed batches; [Merge](../../engine/internal/lexical/pairs.go#L129) retains exact counts
 and bounded global top-K findings. Topic terms sum normalized source weights.
 
-The reusable [CPU task builder](../../internal/analysis/cpu.go#L15) keeps this side
+The reusable [CPU task builder](../../engine/internal/analysis/cpu.go#L15) keeps this side
 graph independent of inference, shared with T2.
 
-The [lexical README](../../internal/lexical/README.md) fixes the versioned algorithms,
+The [lexical README](../../engine/internal/lexical/README.md) fixes the versioned algorithms,
 stop-word behavior, zero-vector rules, score ties, and storage limitations. CPU
 corpus-statistics synchronization does not block the model branch. Source analysis
 uses no embeddings/model calls and never removes documents from summarization.
 
-[renderReport](../../internal/analysis/report.go#L23) joins the four report sections: AI topic summaries, important terms,
+[renderReport](../../engine/internal/analysis/report.go#L23) joins the four report sections: AI topic summaries, important terms,
 lexical overlap, and potential duplicate candidates. Similarity scores are lexical
 heuristics for inspection, not proof of duplication or summary correctness.
 
 ## Input budgeting and transport
 
-[Generate](../../internal/ollama/client.go#L53) uses reusable HTTP transport, a per-request timeout, and request context.
+[Generate](../../engine/internal/ollama/client.go#L53) uses reusable HTTP transport, a per-request timeout, and request context.
 It sends `/api/generate` with streaming disabled, temperature zero, explicit
 context/output limits, and a schema for classification. Blank, incomplete, malformed,
 HTTP/backend-error, and output-limit responses fail the task.
@@ -127,7 +127,7 @@ instructions, not enforced output lengths.
 
 ## Artifacts and task counts
 
-[Result](../../internal/analysis/run.go#L68) is schema version 2. [Save](../../internal/analysis/save.go#L14) creates a fresh `output/run-*` directory with
+[Result](../../engine/internal/analysis/run.go#L68) is schema version 2. [Save](../../engine/internal/analysis/save.go#L14) creates a fresh `../output/runs/run-*` directory with
 `results.json` and `report.md`, rejecting an incomplete report. Results contain
 classification, document/topic summaries, CPU findings/settings, inference settings
 from the CLI, typed per-task outputs, and resolved dependency/resource descriptors
@@ -147,7 +147,7 @@ all three topics are populated. This replaces the original 11-task/10-call examp
 
 ## Tests and limits
 
-Run `go test ./...`, `go vet ./...`, and `go build ./cmd/ai-workflows` from the
+Run `go test ./...`, `go vet ./...`, and `go build -o ../output/bin/ai-workflows ./cmd/ai-workflows` from the
 module directory. Tests use fake inference and loopback servers, including graph
 expansion validation, dependency isolation, cancellation, schema failures, exact
 TF-IDF fixtures, sparse/zero-vector cases, unique pair coverage, top-K merging,

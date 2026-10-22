@@ -8,7 +8,7 @@ references are implemented; parallel schedulers and experiments remain future wo
 ## Start here
 
 - [Executor README](ai_workflows/README.md): functionality, configuration, and tests.
-- [Testing guide](ai_workflows/tests/README.md): mirrored test layout, suite selection,
+- [Testing guide](ai_workflows/engine/tests/README.md): mirrored test layout, suite selection,
   fixtures, and coverage commands.
 - [Setup and run guide](ai_workflows/docs/setup.md): Windows, Debian, Arch Linux,
   and macOS installation and execution.
@@ -28,14 +28,14 @@ references are implemented; parallel schedulers and experiments remain future wo
   lexical analysis, useful report fields, task resources, and CPU/inference overlap.
 - [Run-record plan](ai_workflows/docs/run-records.md): proposed configuration and
   metrics artifact, timing boundaries, and comparison rules; not implemented yet.
-- [Example dataset](ai_workflows/examples/document-analysis/README.md): six
+- [Example dataset](ai_workflows/data/examples/document-analysis/README.md): six
   synthetic documents across three topics, with a separate classification key.
 
 ## Repository layout
 
 | Location | Contents |
 | --- | --- |
-| `ai_workflows/` | Go module, executor, tests, documentation, and example inputs |
+| `ai_workflows/` | Documentation, Go engine, input data, and generated output |
 | `project_proposal/` | LaTeX proposal sources and bibliography |
 | Root PDF files | Proposal and project reference documents |
 | `gustavo_tips.txt` | Project feedback notes |
@@ -52,23 +52,23 @@ commands from the repository root on any supported platform:
 
 ```sh
 ollama pull qwen3:4b-instruct
-cd ai_workflows
+cd ai_workflows/engine
 go run ./cmd/ai-workflows -executor sequential -topology T1
 ```
 
 The complete mixed T1/T2 workflows run one task at a time and save AI topic
 summaries, important terms, lexical overlap, and potential duplicate candidates,
-plus typed task results under `ai_workflows/output/run-*/`. Select T2 with
+plus typed task results under `ai_workflows/output/runs/run-*/`. Select T2 with
 `go run ./cmd/ai-workflows -executor sequential -topology T2` from the module directory.
 
 ## Development checks
 
-Run from `ai_workflows/`:
+Run from `ai_workflows/engine/`:
 
 ```sh
 go test ./...
 go vet ./...
-go build ./cmd/ai-workflows
+go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
 ```
 
 The project title is **AI Workflows**. A suitable future hosted repository name is
