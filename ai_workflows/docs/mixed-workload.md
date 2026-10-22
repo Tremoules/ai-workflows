@@ -1,9 +1,10 @@
 # Mixed CPU and inference document analysis
 
-Agreed scope revision: 2026-10-22. This is a future workload contract. The current
-sequential program does not yet implement CPU lexical analysis, chunking, or the
-new per-document classification pipeline. See [engine.md](engine.md) for existing
-behavior and [strategy.md](strategy.md) for executors and evaluation tracks.
+Agreed scope revision: 2026-10-22. Mixed T1 sequential now implements CPU lexical
+analysis, per-document classification/summaries, and the complete report. T2
+chunking and parallel executors remain future work. See [engine.md](engine.md)
+for shared architecture, [sequential T1](engine/sequential-t1.md) for implemented
+task flow/source references, and [strategy.md](strategy.md) for evaluation tracks.
 
 ## Useful report output
 
@@ -36,9 +37,11 @@ work unchanged while adding a useful report section.
 | Assemble lexical report fields | Go coordination | Topic-term results and overlap/duplicate findings. |
 | Assemble complete report | Go presentation | All final AI topic summaries and lexical report fields; stable topic/document ordering. |
 
-The task families above are logical roles, not new package names or existing CLI
-options. Chunk construction applies where required; classification of long source
-documents still needs a separately specified bounded input rule.
+The task families are implemented for sequential T1 through typed generic tasks.
+Chunk construction is deferred to T2. Classification/summary requests use the
+client's conservative byte-budget guard; oversized source text fails without
+truncation. This is not an exact model tokenizer. Lexical flags are listed in the
+[README](../README.md#configuration).
 
 Normalize lexical tokens separately from model input. Lowercasing, stop-word
 filtering, and punctuation rules must not silently destroy the original text's
@@ -105,12 +108,14 @@ implemented in Go, not embeddings from another AI model. The mathematical method
 is described in the [text feature extraction reference](https://scikit-learn.org/stable/modules/feature_extraction.html#text-feature-extraction);
 this link does not introduce a Python or scikit-learn runtime dependency.
 
-Before implementation/measurement, specify and version tokenization, normalization,
-language/stop-word handling, term weighting and IDF smoothing, vector normalization,
-zero-vector handling, and topic-term aggregation. Fix tie-breaking by stable
-term/document ID and use deterministic reduction order for floating-point scores.
-Summing document term weights within a topic is an initial candidate; the exact
-formula is an implementation decision to freeze and test, not a new experiment axis.
+Implemented version `english-tfidf-v1` uses contiguous Unicode letters/numbers,
+lowercasing, minimum token length two runes, and a fixed English stop-word list.
+Model-readable text retains its case/punctuation. Raw term counts are weighted
+by `ln((N+1)/(df+1))+1`, then L2-normalized. Empty vectors score zero. Topic terms
+sum normalized source-vector weights in sorted document order, with term text
+breaking score ties. There is no stemming, accent folding, or language detection.
+See the [lexical algorithm README](../internal/lexical/README.md) for exact rules.
+These implementation defaults still need pilot validation before final experiments.
 
 Partition unordered document pairs into deterministic bounded batches. Each pair
 appears once, self-comparisons are excluded, and the batching is identical across
@@ -125,7 +130,7 @@ may still consume CPU, but task resource labels distinguish it from substantial
 scheduled CPU analysis and inference calls.
 
 Keyword count, overlap/duplicate-candidate thresholds, comparison batch size,
-and result limits are configurable future settings. Choose them with separate
+and result limits are implemented configurable settings. Choose them with separate
 pilot data and freeze them within scheduler comparisons. A threshold produces
 a candidate for inspection, not a definitive duplicate judgement. Thresholds and
 batch sizes are not automatically additional dimensions in the full experiment matrix.
@@ -156,15 +161,16 @@ active CPU usage or GPU utilization. See [Go diagnostics](https://go.dev/doc/dia
 
 ## Sequential reference and delivery scope
 
-The next code-design step is adapting sequential execution to these same task
-families, report fields, per-document classifications, and aggregation definitions.
-Only then can it serve as a fair timing reference for parallel versions. Tests
-will need known lexical fixtures, zero/empty-vocabulary cases, complete unique pair
-coverage, stable rankings, failure handling, and report joins, in addition to the
-existing workflow correctness tests.
+Mixed T1 is now implemented with these CPU task families, per-document model calls,
+late-bound topic tasks, and schema-v2 saved outputs. The supplied corpus executes
+36 tasks with 15 model calls and 15 unique pair comparisons at default settings.
+Tests cover analytical TF-IDF fixtures, zero vectors, pair coverage, bounded top-K,
+stable rankings, validation, cancellation, and complete report joins.
 
-This is not a request to implement all features in the current documentation
-change. Required parallel executors are persistent worker pool, fixed fork-join,
-and MapReduce; evaluation uses controlled CPU, mixed analysis, and a separate
-inference-capacity investigation. See the [strategy](strategy.md#experiment-matrix-and-measurement-protocol)
-for the reduced 48-configuration core and model-selection budget.
+T2 sequential reuse is next: add chunk/document and grouped topic aggregation while
+preserving these CPU components. A parallel T2 run must later be compared with
+sequential T2, not sequential T1. Required future parallel executors are persistent
+worker pool, fixed fork-join, and MapReduce. See the
+[strategy](strategy.md#experiment-matrix-and-measurement-protocol) for the 48-configuration
+core and separate CPU/mixed/inference-capacity tracks. No performance measurements
+or parallel executor is implemented by this T1 change.

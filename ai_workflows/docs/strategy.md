@@ -3,17 +3,20 @@
 Agreed on 2026-10-20; scope revised on 2026-10-22 for the approximately six-week
 delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
-Only the sequential baseline is implemented today. See [engine.md](engine.md)
-for current behavior and [design.md](design.md) for background and the relationship
+The mixed T1 sequential reference is implemented as of 2026-10-22. T2, parallel
+executors, and benchmark infrastructure remain future work. See [engine.md](engine.md)
+for shared architecture, [sequential T1](engine/sequential-t1.md) for current
+behavior, and [design.md](design.md) for background and the relationship
 to the submitted proposal and Gustavo's feedback.
 
 Classification decision: the primary future workflow includes per-document
 classification with dependency-driven pipelining. A separate classification-to-
 summarization stage barrier is outside the primary scope and optional only if
-time permits. This decision does not change the existing two-phase implementation.
+time permits. T1 now implements the dependency contract sequentially; it no longer
+uses one all-documents classification phase.
 
 The required parallel strategies are now persistent worker pool, fixed fork-join,
-and MapReduce, with the adapted sequential executor as reference. Fresh-goroutine
+and MapReduce, with the mixed sequential executor as reference. Fresh-goroutine
 master-worker and dynamic fork-join are optional extensions, not deliverables.
 The mixed report adds useful CPU lexical analysis alongside AI inference; see
 [mixed-workload.md](mixed-workload.md) for its tasks, joins, and report fields.
@@ -474,9 +477,8 @@ with three `q` settings and ten repetitions would already produce 4,320 runs;
 that is a budget warning, not the planned campaign. Investigate `q` in its separate
 track rather than automatically multiplying every core run.
 
-Current context/output/timeout parameters remain configurable. Future additions
-such as temperature or CPU lexical thresholds are not assumed to be current CLI
-flags. Choose generation/context settings during pilots and freeze them for core
+Current context/output/timeout and CPU lexical parameters are configurable.
+Temperature remains fixed at zero; no temperature CLI flag exists. Choose generation/context settings during pilots and freeze them for core
 strategy comparisons. Any model-parameter sensitivity investigation is secondary,
 predeclared, and bounded rather than another full Cartesian product.
 
@@ -529,7 +531,8 @@ the two document topologies differ in task decomposition as well as shape.
 1. Redesign the sequential reference around the mixed report: CPU preprocessing,
    lexical features, source-analysis graph, per-document classification, and the
    same T1/T2 task definitions intended for all parallel executors. This is the
-   next implementation step; documentation changes do not implement it.
+   implemented for mixed T1. T2 sequential reuse is the next implementation step;
+   parallel execution has not started.
 2. Define reusable, deterministic workload descriptions for T1 and T2, with the
    chain control, stable task IDs, validated dependencies, fixed aggregation order,
    and deterministic fake per-document classification. Define incremental routing,
@@ -560,9 +563,10 @@ budget, CPU tokenizer/weighting rules, comparison batch sizes, keyword/overlap
 thresholds, and fixed model settings in a versioned experiment configuration.
 These pilot-dependent values are the remaining decisions; the topology/strategy
 comparison and ownership contracts
-above are agreed now. No implementation or benchmark results are implied by this doc.
+above are agreed now. Implementation status is described in engine.md; no benchmark results are implied.
 
-The sequential reference must be adapted to the same CPU work, per-document
-classification, and task definitions before performance comparisons. The current
-one-call, all-document classification baseline performs different work and is not a fair
-timing reference for the future pipelined workload without that adaptation.
+The mixed T1 sequential reference now includes CPU source analysis and per-document
+classification with typed results and membership-triggered registration. Before
+T2 comparisons, add the same predefined chunk/group tasks to its sequential
+reference as the parallel versions. The original one-call classification artifact
+format has been replaced and is not a fair timing reference for mixed T1.

@@ -1,4 +1,4 @@
-// Package analysis builds the document classification and summarization workflow.
+// Package analysis builds the mixed T1 classification, summaries, and CPU analysis.
 // It separates domain rules from both the scheduler and the inference backend.
 package analysis
 
@@ -38,7 +38,7 @@ type Assignment struct {
 	TopicID    string `json:"topic_id"`
 }
 
-// Classification is the structured response produced by the grouping task.
+// Classification collects validated per-document assignments at the membership join.
 type Classification struct {
 	Assignments []Assignment `json:"assignments"`
 }
@@ -112,6 +112,9 @@ func (d Dataset) Validate() error {
 		topics[topic.ID] = true
 	}
 	for _, document := range d.Documents {
+		if !utf8.ValidString(document.Text) {
+			return fmt.Errorf("document %q is not UTF-8", document.ID)
+		}
 		if strings.TrimSpace(document.ID) == "" || strings.TrimSpace(document.Text) == "" {
 			return fmt.Errorf("document ID and text must be nonempty")
 		}

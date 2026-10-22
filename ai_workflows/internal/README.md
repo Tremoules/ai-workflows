@@ -1,79 +1,75 @@
 # Internal packages
 
-For a detailed walkthrough with source line references, see the
-[engine guide](../docs/engine.md). For future execution strategies and measurement
-plans, see the [strategy roadmap](../docs/design.md).
-The [agreed strategy](../docs/strategy.md) now requires three parallel executors,
-and the [mixed-workload contract](../docs/mixed-workload.md) defines planned CPU
-analysis and resource admission. This page describes current sequential packages;
-those future tasks and executors are not yet implemented.
-
-These packages belong to this module. The dependency direction is:
+The implemented workflow is mixed T1 sequential. [T2 and parallel executors](../docs/strategy.md)
+are planned. See the [engine overview](../docs/engine.md) for shared contracts and
+the [sequential T1 guide](../docs/engine/sequential-t1.md) for source references.
 
 ```text
-CLI --> analysis --> workflow
-CLI --> ollama (implements analysis.Generator)
+CLI -> analysis -> workflow
+              -> lexical
+CLI -> ollama (implements analysis.Generator)
 ```
 
-`workflow` does not import the document domain or Ollama. `analysis` depends on a
-small inference interface; it does not know how HTTP or GPU inference works.
+## workflow
 
-## workflow: sequential execution
+`Task[V]` declares ID, dependencies, resource, typed `Run`, and optional `Expand`.
+`Results[V]` provides only declared predecessor outputs. Resource labels are `cpu`,
+`inference`, and `coordination`; omitted labels default to CPU. The reference
+starts no worker goroutines and requires no semaphore.
 
-A `Task` has an ID, dependency IDs, and a function accepting a context and declared
-dependency outputs. `Order` validates the full graph before work starts and builds
-a stable topological order. It repeatedly chooses the first ready task in input
-order; it is a deterministic sequential baseline, not a parallel FIFO scheduler.
-The repeated scans favor readability for small graphs over large-graph efficiency.
+`Order` validates graph IDs, resource labels, functions, dependencies, and cycles.
+`Execute` validates the initial graph, then repeatedly runs the first eligible task
+in definition order. This stable baseline is not a concurrent FIFO ready queue.
+After a successful task, its expansion callback executes in the coordinator and
+returns a whole registration batch. The combined graph is validated atomically;
+new tasks may refer to existing/completed tasks or siblings in that batch, not
+unregistered future IDs. Existing tasks cannot be replaced.
 
-`Execute` calls one task at a time. Task functions must return only after their work
-finishes; the executor itself starts no goroutines. Each function receives a new
-map containing only its declared dependency outputs. Errors identify the failing
-task and stop all subsequent work. Previously completed results are returned to
-the caller. The context is checked between tasks and propagated into task code.
+Dependency maps and descriptor slices are copied. Payload maps/slices are not
+recursively cloned: all published results are immutable by contract. This is an
+important requirement for future workers. Expansion callbacks never receive the
+shared results map. Errors and cancellation stop later work and preserve already
+completed outputs. A task with a failed expansion is not published as completed.
 
-## analysis: two-stage document workflow
+## lexical
 
-1. Load and validate the topic definitions and text documents.
-2. Execute the `classify` task using a JSON-schema-constrained model request.
-3. Validate exact document coverage, uniqueness, and topic membership.
-4. Build and validate the remaining DAG using those assignments.
-5. Execute `summarize:<document ID>` for each document.
-6. Execute `combine:<topic ID>` with dependencies on its document summaries.
-7. Execute `report`, depending on every combination task.
+CPU analysis is implemented without model calls or external dependencies. The
+[algorithm README](lexical/README.md) specifies tokenization, TF-IDF smoothing,
+normalization, zero-vector behavior, and deterministic ranking. Pair batches
+return exact counts and bounded top-K candidates, not a dense similarity matrix.
 
-Classification is a phase boundary because its result defines the remaining
-dependencies. Every document summary implicitly requires successful completion of
-that phase. The remaining graph makes summary-to-combination and
-combination-to-report dependencies explicit. With the current stable ordering,
-document summaries run first, then topic combinations, then report assembly.
+## analysis
 
-Source text is encoded as JSON in prompts to preserve document boundaries. Topic
-combination receives only the relevant summaries, not original full documents.
-Input text is treated as source material, but this is not a security boundary
-against every possible instruction embedded in a document. Empty groups produce a
-fixed explanation in Go. The presentation task also runs in Go, without inference.
+`buildInitialTasks` registers per-document preparation/classification/summary work,
+corpus statistics, vectors, pair batches, overlap merging, and membership joining.
+Once all assignments are valid, the membership task's expansion registers topic
+combinations, topic terms, lexical report assembly, and final presentation.
 
-The loader never opens `expected_assignments.json`. It accepts a variable number
-of documents and topics. Structural validation and expected-label comparison are
-distinct: a well-formed assignment can still put a document in the wrong topic.
+Task payloads are `TaskOutput`, a typed union. Its fields have concrete structs;
+local tasks never encode/decode JSON to communicate. Serialization occurs at the
+inference and filesystem boundaries only. A document's summary has no global
+classification barrier. Topic combinations see their own summaries; topic terms
+see their own vectors. Report assembly depends on both the AI and CPU branches.
 
-## ollama: inference transport
+The CLI saves only successful results. `results.json` is schema version 2 and
+includes typed outputs, settings, and resolved execution descriptors. Descriptors
+record dependency/resource state at execution, without timestamps or benchmarks.
+The legacy string-valued artifact format is not preserved.
 
-The client reuses an HTTP client, sets a timeout, and attaches the workflow context
-to every request. Requests use `/api/generate`, `stream: false`, temperature zero,
-explicit context and generation limits, and a JSON schema when classifying.
+## ollama
 
-HTTP failures, malformed JSON, backend errors, missing completion, empty output,
-and output-limit termination become Go errors. The engine does not silently retry
-or accept a truncated summary. No extra warm-up request is made. Server-level
-parallelism, model residency, and GPU placement remain Ollama responsibilities.
+The reusable HTTP client sends cancellable, non-streaming generate requests.
+Classification supplies a document/topic-ID-constrained schema and validates the
+returned assignment independently. The client rejects HTTP/backend errors,
+malformed responses, incomplete/empty output, output-limit termination, and
+conservatively oversized prompts. It never silently shortens source inputs.
+The byte guard is not an exact tokenizer; context budgeting remains a documented
+limit. The client does not control GPU kernels or change server parallelism.
 
-Reference: [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
+## Validation
 
-## Comments and tests
-
-Exported types and functions have Go documentation comments. Additional comments
-explain phase boundaries, dependency visibility, and choices that would otherwise
-be easy to misinterpret. Tests sit alongside implementation files and exercise
-behavior through fake inference or an HTTP test server.
+Tests sit beside source files and use fake generators or loopback HTTP servers.
+They exercise invalid/dynamic graphs, cancellation, domain routing, declared-input
+isolation, lexical formulas, unique pair coverage, bounded reduction, and reports.
+No tests download or invoke a model. CPU/inference overlap is a future executor
+capability, not something claimed by the sequential implementation.

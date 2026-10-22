@@ -198,9 +198,12 @@ Do not enter `ai_workflows` twice if your terminal is already there. No hosted
 repository URL is assumed in this guide; if cloning from a remote later, use the
 actual URL and enter the resulting checkout first.
 
-For the supplied dataset, expect `classify`, six `summarize:*` tasks, three
-`combine:*` tasks, and `report`. Tasks run sequentially. A successful run prints
-the new output directory containing `report.md` and `results.json`.
+For the supplied dataset, mixed T1 runs 36 tasks: per-document preparation,
+classification and summaries, CPU corpus/vector/comparison tasks, membership,
+topic summaries/terms, and the complete report. There are 15 model calls when all
+three topics are populated, and all 15 document pairs are compared on the CPU.
+A successful run prints the directory containing `report.md` and schema-v2
+`results.json`. All tasks execute sequentially.
 
 After a model request, `ollama ps` shows model placement while it remains loaded:
 
@@ -277,7 +280,11 @@ go run ./cmd/ai-workflows -model qwen3:4b-instruct -context 8192 -max-tokens 102
   loopback test servers. Permit local loopback traffic in the development
   environment; no external model connection is needed for tests.
 
-The [executor README](../README.md) documents behavior and limits. The
+The [executor README](../README.md) documents all lexical flags and input limits.
+If a prompt exceeds the conservative byte budget, reduce inputs or increase a
+supported `-context`; T1 never silently truncates or drops source material.
+The complete report now includes CPU terms and overlap findings as well as AI
+summaries. The [executor README](../README.md) documents behavior and limits. The
 [design note](design.md) explains why Go workers and Ollama parallelism are
 separate controls. Installation references: [Go](https://go.dev/doc/install),
 [Ollama Linux](https://docs.ollama.com/linux),

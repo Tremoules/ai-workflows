@@ -30,14 +30,19 @@ standard JSON decoder can read them directly.
 The table is documentation for developers and is also excluded from model input.
 Interleaving topics makes their order less suggestive of the intended grouping.
 
-## Intended workflow
+## Implemented mixed T1 workflow
 
 1. Load the six text files and allowed topics.
-2. Classify each document into exactly one allowed topic.
-3. Validate the classification and compare it with the separate answer key.
-4. Summarize each document independently.
-5. Combine document summaries into one summary per topic.
-6. Assemble the topic summaries into a Markdown report in Go.
+2. Prepare each document and compute lexical counts on the CPU.
+3. Classify and summarize each document individually with Ollama.
+4. Finalize validated topic membership; the runtime never reads the answer key.
+5. Compute CPU TF-IDF vectors, all 15 unique pair comparisons, and topic terms.
+6. Combine document summaries into one summary per populated topic.
+7. Assemble AI summaries, important terms, overlap scores, and potential duplicate
+   candidates into the final Markdown report.
+
+Default settings create 36 sequential tasks and 15 model calls when all topics are
+populated. Compare saved assignments with the answer key separately for evaluation.
 
 Suggested initial output lengths are 80-120 words per document summary and
 150-200 words per topic summary. Configure generation limits to allow these

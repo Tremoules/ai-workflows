@@ -1,13 +1,14 @@
 # DAG topology visualizations
 
 Revised 2026-10-22 for the mixed CPU/inference workload and three retained executors.
-These Mermaid diagrams describe the agreed future workflows, not the current
-sequential engine. Open this Markdown file on GitHub to see the rendered graphs,
+T1 is implemented sequentially; T2 is the planned next topology. The diagrams
+show dependency structure and potential concurrency, not current parallel execution. Open this Markdown file on GitHub to see the rendered graphs,
 or use a Markdown preview with Mermaid support. The diagrams remain editable text
 in Git; no image-generation or drawing application is needed.
 
 See [strategy.md](strategy.md) for the full experimental decisions and
-[engine.md](engine.md) for the implementation that exists today.
+[engine overview](engine.md) for shared architecture and
+[sequential T1 guide](engine/sequential-t1.md) for the implementation that exists today.
 
 ## Reading the graphs
 

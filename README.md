@@ -2,16 +2,18 @@
 
 PPC (Programação Paralela e Concorrente) project exploring scheduling strategies
 for AI workflows. The current implementation is a sequential Go executor using
-local Ollama inference. Parallel schedulers and performance experiments are
-planned future work.
+local Ollama inference and CPU lexical analysis. Mixed T1 sequential execution
+is implemented; T2, parallel schedulers, and experiments remain future work.
 
 ## Start here
 
 - [Executor README](ai_workflows/README.md): functionality, configuration, and tests.
 - [Setup and run guide](ai_workflows/docs/setup.md): Windows, Debian, Arch Linux,
   and macOS installation and execution.
-- [Engine walkthrough](ai_workflows/docs/engine.md): execution flow, parameters,
-  task construction, and source references with line numbers.
+- [Engine overview](ai_workflows/docs/engine.md): shared architecture, contracts,
+  and the index of implementation guides.
+- [Sequential T1 guide](ai_workflows/docs/engine/sequential-t1.md): concrete task
+  flow, configuration, source references, and current limits.
 - [Strategy roadmap](ai_workflows/docs/design.md): execution approaches, worker
   and inference concurrency, and measurements guided by Gustavo's tips.
 - [Agreed experimental strategy](ai_workflows/docs/strategy.md): selected DAGs,
@@ -48,8 +50,9 @@ cd ai_workflows
 go run ./cmd/ai-workflows
 ```
 
-The complete workflow runs one task at a time and saves a report plus individual
-task results under `ai_workflows/output/run-*/`.
+The complete mixed T1 workflow runs one task at a time and saves AI topic
+summaries, important terms, lexical overlap, and potential duplicate candidates,
+plus typed task results under `ai_workflows/output/run-*/`.
 
 ## Development checks
 

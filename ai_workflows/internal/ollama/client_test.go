@@ -94,3 +94,18 @@ func TestCancelledRequest(t *testing.T) {
 		t.Fatalf("error=%v", err)
 	}
 }
+
+// Oversized prompts fail before HTTP: sources are never silently truncated.
+func TestPromptBudget(t *testing.T) {
+	client, err := New("http://localhost:11434", "test", 8192, 1024, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.Generate(context.Background(), strings.Repeat("x", 8192), nil)
+	if err == nil || !strings.Contains(err.Error(), "input budget") {
+		t.Fatalf("error=%v", err)
+	}
+	if _, err := New("http://localhost:11434", "test", 1024, 1024, time.Second); err == nil {
+		t.Fatal("accepted impossible context")
+	}
+}

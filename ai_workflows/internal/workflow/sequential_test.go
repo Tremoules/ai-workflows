@@ -11,27 +11,27 @@ import (
 // even when unrelated tasks have already completed.
 func TestDependencyOrder(t *testing.T) {
 	var order []string
-	tasks := []Task{
-		{ID: "join", DependsOn: []string{"a", "b"}, Run: func(_ context.Context, inputs Results) (string, error) {
-			if !reflect.DeepEqual(inputs, Results{"a": "A", "b": "B"}) {
+	tasks := []Task[string]{
+		{ID: "join", DependsOn: []string{"a", "b"}, Run: func(_ context.Context, inputs Results[string]) (string, error) {
+			if !reflect.DeepEqual(inputs, Results[string]{"a": "A", "b": "B"}) {
 				t.Fatalf("join inputs: %v", inputs)
 			}
 			return inputs["a"] + inputs["b"], nil
 		}},
-		{ID: "a", Run: func(_ context.Context, inputs Results) (string, error) {
+		{ID: "a", Run: func(_ context.Context, inputs Results[string]) (string, error) {
 			if len(inputs) != 0 {
 				t.Fatal("unexpected inputs")
 			}
 			return "A", nil
 		}},
-		{ID: "b", Run: func(_ context.Context, inputs Results) (string, error) {
+		{ID: "b", Run: func(_ context.Context, inputs Results[string]) (string, error) {
 			if len(inputs) != 0 {
 				t.Fatal("undeclared inputs leaked")
 			}
 			return "B", nil
 		}},
 	}
-	results, err := Execute(context.Background(), tasks, func(id string) { order = append(order, id) })
+	results, err := Execute(context.Background(), tasks, func(task Descriptor) { order = append(order, task.ID) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +44,8 @@ func TestDependencyOrder(t *testing.T) {
 // coexist with otherwise runnable independent tasks.
 func TestInvalidGraphsHaveNoSideEffects(t *testing.T) {
 	calls := 0
-	work := func(context.Context, Results) (string, error) { calls++; return "ok", nil }
-	cases := map[string][]Task{
+	work := func(context.Context, Results[string]) (string, error) { calls++; return "ok", nil }
+	cases := map[string][]Task[string]{
 		"empty ID":                    {{ID: "", Run: work}},
 		"duplicate":                   {{ID: "a", Run: work}, {ID: "a", Run: work}},
 		"missing function":            {{ID: "a"}},
@@ -70,10 +70,10 @@ func TestInvalidGraphsHaveNoSideEffects(t *testing.T) {
 func TestStopsOnFailureAndCancellation(t *testing.T) {
 	failure := errors.New("model unavailable")
 	later := false
-	tasks := []Task{
-		{ID: "a", Run: func(context.Context, Results) (string, error) { return "done", nil }},
-		{ID: "b", Run: func(context.Context, Results) (string, error) { return "", failure }},
-		{ID: "c", Run: func(context.Context, Results) (string, error) { later = true; return "", nil }},
+	tasks := []Task[string]{
+		{ID: "a", Run: func(context.Context, Results[string]) (string, error) { return "done", nil }},
+		{ID: "b", Run: func(context.Context, Results[string]) (string, error) { return "", failure }},
+		{ID: "c", Run: func(context.Context, Results[string]) (string, error) { later = true; return "", nil }},
 	}
 	results, err := Execute(context.Background(), tasks, nil)
 	if !errors.Is(err, failure) || later || len(results) != 1 || results["a"] != "done" {
@@ -83,5 +83,52 @@ func TestStopsOnFailureAndCancellation(t *testing.T) {
 	cancel()
 	if _, err := Execute(ctx, tasks, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation: %v", err)
+	}
+}
+
+// Late-bound graph registration permits a topic join to reference earlier tasks
+// and siblings in one batch, while preserving the same dependency isolation.
+func TestDynamicRegistration(t *testing.T) {
+	tasks := []Task[string]{{ID: "route", Resource: Coordination, Run: func(context.Context, Results[string]) (string, error) { return "A", nil }, Expand: func(value string) ([]Task[string], error) {
+		return []Task[string]{
+			{ID: "report", DependsOn: []string{"summary"}, Run: func(_ context.Context, in Results[string]) (string, error) { return in["summary"], nil }},
+			{ID: "summary", DependsOn: []string{"route"}, Run: func(_ context.Context, in Results[string]) (string, error) { return in["route"] + " summary", nil }},
+		}, nil
+	}}}
+	result, err := Execute(context.Background(), tasks, nil)
+	if err != nil || result["report"] != "A summary" {
+		t.Fatalf("result=%v err=%v", result, err)
+	}
+}
+
+// A bad expansion is rejected as a whole before any of its new tasks execute.
+func TestInvalidExpansion(t *testing.T) {
+	work := func(context.Context, Results[string]) (string, error) { return "ok", nil }
+	cases := map[string][]Task[string]{
+		"existing ID":       {{ID: "route", Run: work}},
+		"future dependency": {{ID: "new", DependsOn: []string{"missing"}, Run: work}},
+		"cycle":             {{ID: "a", DependsOn: []string{"b"}, Run: work}, {ID: "b", DependsOn: []string{"a"}, Run: work}},
+	}
+	for name, additions := range cases {
+		t.Run(name, func(t *testing.T) {
+			starts := 0
+			tasks := []Task[string]{{ID: "route", Run: work, Expand: func(string) ([]Task[string], error) { return additions, nil }}}
+			_, err := Execute(context.Background(), tasks, func(Descriptor) { starts++ })
+			if err == nil || starts != 1 {
+				t.Fatalf("starts=%d err=%v", starts, err)
+			}
+		})
+	}
+}
+
+// Cancellation requested by a running task prevents expansion and later work.
+func TestCancellationAfterTask(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	expanded := false
+	tasks := []Task[string]{{ID: "cancel", Run: func(context.Context, Results[string]) (string, error) { cancel(); return "done", nil }, Expand: func(string) ([]Task[string], error) { expanded = true; return nil, nil }}}
+	_, err := Execute(ctx, tasks, nil)
+	if !errors.Is(err, context.Canceled) || expanded {
+		t.Fatalf("expanded=%v err=%v", expanded, err)
 	}
 }

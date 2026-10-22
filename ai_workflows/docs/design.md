@@ -1,8 +1,10 @@
 # Execution strategies and measurement roadmap
 
-Status reviewed on 2026-10-22: only the sequential engine is implemented. This
+Status reviewed on 2026-10-22: mixed T1 sequential is implemented. T2, parallel
+executors, and measurements remain future work. This
 document describes future approaches and evaluation, not completed experiments.
-For current behavior and source references, see [engine.md](engine.md).
+For shared architecture, see [engine.md](engine.md). For current execution and
+source references, see [sequential T1](engine/sequential-t1.md).
 
 The [agreed strategy](strategy.md), revised on 2026-10-22, settles the main
 choices previously left open here: two principal topologies, three execution
@@ -12,13 +14,15 @@ background. Pilot-dependent resource and workload limits remain to be frozen.
 The agreed future classification design is per-document and pipelined: each
 validated classification releases its document/chunk summaries. Topic combination
 waits for all classifications to finalize membership and for its own summaries.
-The current two-phase engine described below has not yet been changed.
+The current engine now implements this contract sequentially for mixed T1;
+T2 chunking and hierarchical aggregation are not implemented.
 Required strategies are persistent worker pool, fixed fork-join, and MapReduce.
 Fresh-goroutine master-worker and dynamic fork-join are optional extensions.
 The [mixed workload](mixed-workload.md) adds CPU lexical analysis alongside model
 calls; the future report joins important terms, overlap/duplicate candidates, and
-AI topic summaries. Its implementation and the matching sequential refactor remain
-future work. Evaluation is split into controlled CPU, mixed analysis, and separate
+AI topic summaries. The mixed T1 sequential reference now implements these
+features; T2 and parallel execution remain future work. Evaluation is split into
+controlled CPU, mixed analysis, and separate
 inference-capacity tracks rather than a full cross-product of every parameter.
 
 The implementation establishes current behavior.
@@ -43,16 +47,14 @@ defines the selected primary matrix and its policy-scope qualifications.
 
 ## Current workload and implementation status
 
-The example has six text documents and three predefined topics. The engine
-classifies documents, validates assignments, summarizes each document, combines
-summaries by topic, and assembles a Markdown report. Classification is a phase
-boundary because it determines the remaining graph's topic dependencies.
-
-After classification, document summaries are independent. Each topic combination
-needs only its own document summaries; the report needs all combinations. Empty
-topics return a fixed explanation without inference. Group sizes are unrestricted.
-The [engine walkthrough](engine.md#classification-and-workflow-construction)
-explains the actual task construction.
+The example has six text documents and three predefined topics. Mixed T1 prepares,
+classifies, and summarizes each document, computes CPU lexical features/TF-IDF/
+pairwise findings, finalizes membership, combines summaries and terms per topic,
+and joins both branches in a report. Topic tasks are registered after membership,
+while document summaries depend only on their own classification. The sequential
+executor still runs one task at a time, with no worker pool or admission semaphore.
+The [sequential T1 walkthrough](engine/sequential-t1.md) describes actual source
+and behavior; the [engine overview](engine.md) contains shared contracts.
 
 | Capability | Status |
 | --- | --- |
@@ -60,11 +62,12 @@ explains the actual task construction.
 | Loading, classification, summaries, topic combination, saved report | Implemented. |
 | Persistent worker pool, fixed fork–join, MapReduce | Three required parallel strategies; not implemented. |
 | Fresh-goroutine master–worker, dynamic fork–join | Optional only, outside required scope. |
-| CPU lexical features, similarity/duplicate findings, mixed report | Agreed future workload; not implemented. |
+| CPU lexical features, similarity/duplicate findings, mixed T1 report | Implemented sequentially. |
+| T2 chunking and grouped hierarchical aggregation | Planned; not implemented. |
 | Work stealing | Exploratory distribution strategy. |
 | Concurrent FIFO ready queue | Planned policy; absent from the sequential engine. |
 | Critical-path priority | Planned; cost estimates and priority scheduling absent. |
-| Application model-call concurrency controls | Planned; no current concurrency flag or admission limiter. |
+| Application model-call concurrency controls | Planned; current task resource labels do not enforce concurrency. |
 | Synthetic workloads, timing, warm-ups, repeated benchmark runner | Planned; not implemented. |
 | Multiple-model experiments | Required model pilot, targeting three retained models. |
 
@@ -299,15 +302,16 @@ primary timing boundary, which includes classification through report completion
 
 ## Integration with the current engine
 
-Reusable boundaries already exist:
+Reusable implemented boundaries now include:
 
-- [`Task` and `Results`, sequential.go line 11](../internal/workflow/sequential.go#L11)
-  separate dependencies from task implementations.
-- [`analysis.Run`, run.go line 43](../internal/analysis/run.go#L43) owns the
-  classification boundary; [`buildTasks`, line 99](../internal/analysis/run.go#L99)
-  constructs the document-analysis graph.
-- [`Generator`, run.go line 16](../internal/analysis/run.go#L16) separates model
-  calls from workflow logic; the client and fake generators can support later executors.
+- [Typed tasks and registration](../internal/workflow/sequential.go): generic results,
+  resource descriptors, validation, and coordinator-side expansion batches.
+- [Mixed T1 construction](../internal/analysis/run.go): per-document tasks and the
+  membership join; [topic.go](../internal/analysis/topic.go) registers routed topic work.
+- [CPU algorithms](../internal/lexical/README.md): versioned feature/weighting rules,
+  pair batches, bounded findings, and deterministic reductions.
+- [Inference boundary](../internal/analysis/inference.go): per-document schemas and
+  prompts; the model client and fakes can be reused by later executors.
 
 Future needs include executor selection, bounded dispatch, synchronized results
 and dependency release, coordinated failure/cancellation, and measurement metadata.
