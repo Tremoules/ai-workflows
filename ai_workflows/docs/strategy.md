@@ -1,6 +1,7 @@
 # Agreed experimental strategy
 
-Agreed on 2026-10-20. This is the decision record for the next implementation and
+Agreed on 2026-10-20; scope revised on 2026-10-22 for the approximately six-week
+delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
 Only the sequential baseline is implemented today. See [engine.md](engine.md)
 for current behavior and [design.md](design.md) for background and the relationship
@@ -10,6 +11,12 @@ Classification decision: the primary future workflow includes per-document
 classification with dependency-driven pipelining. A separate classification-to-
 summarization stage barrier is outside the primary scope and optional only if
 time permits. This decision does not change the existing two-phase implementation.
+
+The required parallel strategies are now persistent worker pool, fixed fork-join,
+and MapReduce, with the adapted sequential executor as reference. Fresh-goroutine
+master-worker and dynamic fork-join are optional extensions, not deliverables.
+The mixed report adds useful CPU lexical analysis alongside AI inference; see
+[mixed-workload.md](mixed-workload.md) for its tasks, joins, and report fields.
 
 ## Research objective and hypotheses
 
@@ -40,8 +47,10 @@ eight documents, including the classification gate and local topic-group joins.
 
 ### T1: topic fan-out/fan-in DAG
 
-Classify each document, release its summary immediately after its classification
-has been validated, combine summaries within each topic, and assemble the report.
+Prepare each document with CPU preprocessing, classify it, release its summary
+immediately after its classification has been validated, combine summaries within
+each topic, and assemble the report. The compact diagram below shows only the
+inference spine; the linked full visualization includes CPU preparation/analysis.
 Eligibility does not guarantee immediate dispatch: worker/inference capacity and
 the selected scheduling policy still decide when a ready task starts.
 
@@ -73,7 +82,8 @@ tasks do not constitute autonomous agents communicating or planning their own wo
 
 ### T2: nested hierarchical DAG
 
-Classify each document and then release its predefined chunk-summary tasks.
+Prepare each document with CPU preprocessing, classify it, and then release its
+predefined chunk-summary tasks.
 Combine chunks by document, combine groups of document summaries within each
 topic, combine the intermediate results into a final topic summary, and assemble
 the report. Both document and topic aggregation are hierarchical. Finalized
@@ -100,6 +110,9 @@ and irregular variants: vary documents per topic, chunks per document, chunk
 lengths, topic-group sizes, and aggregation levels. This is a nested decomposition,
 not an arbitrary DAG with cross-branch dependencies. Its name describes structure,
 not the fork-join executor: every selected strategy must also be tested on T2.
+T1 and T2 describe the inference/aggregation spine. In mixed experiments, both
+also include the same corpus-analysis CPU side graph, which introduces its own
+cross-document joins. The complete mixed DAG is not a purely nested tree.
 
 ### Deterministic topic aggregation groups in T2
 
@@ -177,8 +190,9 @@ Empty topics can be declared empty only after membership is finalized.
 These are local dependency joins, not arbitrary percentage-completion thresholds.
 An intermediate T2 group need not wait for the remaining document summaries in
 its topic. Transitively, the final topic summary still covers every assigned
-document. Topic A does not otherwise wait for Topic B's summaries. The final report joins
-all topic combinations. Its assembly is deterministic Go work but remains a task
+document. Topic A does not otherwise wait for Topic B's summaries. The final report
+joins all topic combinations and the CPU lexical findings. Its assembly is
+deterministic Go work but remains a task
 included in primary execution timing. A separate all-classifications-before-any-
 summary mode is optional future work, not an additional experiment dimension now.
 
@@ -187,19 +201,17 @@ experimental topology. It exposes no task-level parallelism.
 
 ## Execution strategies and policy scope
 
-Keep the existing sequential executor as the reference. Add all five strategies
+Adapt the existing sequential executor as the reference. Add all three strategies
 below and evaluate each on both T1 and T2 with FIFO and critical-path selection.
 Worker means an application execution slot; Go goroutines are not OS threads.
 
 | Strategy | Definition | Ready-task policy scope |
 | --- | --- | --- |
-| Master-worker | Coordinator launches a fresh goroutine per dispatched task, with at most `p` active tasks. | Global eligible-task selection. |
-| Master-worker with persistent pool | Exactly `p` reusable worker goroutines receive work from a coordinator. | Global eligible-task selection. |
+| Persistent worker pool | Exactly `p` reusable worker goroutines receive work from a coordinator. | Global eligible-task selection. |
 | Fixed fork-join | Predetermined branches/partitions run under the same execution bound, with explicit joins and no work migration. | Eligible work within fixed partitions or the current fork region. |
-| Dynamic fork-join | Predefined nested work is released/assigned at runtime as capacity becomes available, with explicit joins and bounded active tasks. | Eligible work within the active dynamic fork regions. |
 | MapReduce | Map summaries and keyed reduce aggregations execute through explicit stages; T2 includes document and intermediate/final topic reductions. | Eligible tasks within the active map or reduce stage. |
 
-All five structures preserve the classification-to-summary pipeline. In MapReduce,
+All three structures preserve the classification-to-summary pipeline. In MapReduce,
 classification and summarization belong to document map processing with explicit
 task dependencies, rather than separate global classification and summary stages.
 Fixed fork-join also permits a branch to advance after its own classification.
@@ -207,10 +219,12 @@ Record any additional summary/reduce or fork-region barriers imposed by a struct
 do not introduce a global classification-to-summary barrier as an implementation
 shortcut. Such additional barriers are distinct from the required membership gate.
 
-Dynamic fork-join must not invent extra model operations or use different chunk
-sizes from other strategies in the same comparison. Runtime decomposition exposes
-an already specified task tree. Adaptive granularity that changes the logical
-workload would be a separate experiment, outside the primary comparison.
+Fresh-goroutine master-worker is excluded because its extra lifecycle comparison
+is lower priority than workload, policy, and resource effects. Dynamic fork-join
+is excluded because bounded recursive coordination and policy semantics add
+implementation/validation cost and may overlap with the pool's dynamic dispatch.
+If later implemented, neither may change chunk sizes or logical work in an
+executor comparison. Work stealing is optional as well.
 
 For fixed fork-join, freeze deterministic partition and branch traversal rules
 before measured runs. For every implementation, record the exact policy scope,
@@ -218,8 +232,10 @@ partition mapping, join placement, and any extra barriers. A locally enforced
 priority is not described as global priority. Barrier effects are part of the
 execution-structure comparison, not evidence solely about FIFO versus priority.
 
-Work stealing is an optional later extension, not a sixth required primary strategy.
-Using it must be explicit; dynamic fork-join does not silently imply work stealing.
+Fixed fork-join and MapReduce must remain distinguishable: the former uses frozen
+branch partitions and explicit joins, while the latter organizes keyed map/reduce
+stages. Do not give the same dispatcher three names. Synchronization primitives
+are correctness mechanisms, not a separate primary benchmark dimension.
 
 ### FIFO and critical path
 
@@ -271,6 +287,8 @@ structures distinguishable. Synchronization mechanisms serve explicit purposes:
 | T1 topic join | Wait for all document summaries of that topic, not other topics' summaries. |
 | T2 aggregation joins | Each document/group/parent waits for its own declared inputs; the final topic root transitively covers all assigned documents. |
 | Outstanding inference | Counting semaphore or equivalent coordinator-owned admission counter. |
+| CPU lexical analysis | Worker-local feature/comparison outputs; coordinator merges in stable order, then publishes read-only corpus statistics/vectors. |
+| Complete mixed report | Join all final AI topic summaries and the CPU lexical report fields. |
 | Failure/interruption | Shared cancellation context, stop dispatching, cancel in-flight work, collect worker termination, return the failure. |
 
 Workers do not concurrently mutate the shared results map. A mutex is allowed for
@@ -303,6 +321,19 @@ current CLI flags. The CPU-relative worker grid does not represent GPU capacity.
 At most `min(p, c)` synchronous model calls may be outstanding. Go-only tasks do
 not acquire inference permits.
 
+CPU tasks require a worker slot; inference tasks require a worker slot and an
+inference permit. The coordinator itself does not reserve a CPU core or require
+subtracting one from `p`. Synchronization is required with any concurrent workers,
+not only when the count exceeds physical cores. Effective active inference is
+also limited by backend capacity and the number of ready inference tasks.
+
+With `p=8`, `c=4`, and feasible `q=4`, four workers may be occupied by inference
+requests while up to four others execute ready CPU tasks. This is an opportunity,
+not a utilization guarantee: dependency readiness and measured CPU task sizes
+determine actual overlap. Profile the lexical work instead of adding artificial
+loops to justify the worker grid. Go dispatch/admission controls GPU request
+concurrency, not GPU kernels, streams, or hardware scheduling.
+
 Make inference admission part of dispatch: reserve capacity before submitting a
 model request and release it on completion, error, or cancellation. Avoid a deep
 backend queue that removes ready-task priority decisions from the application.
@@ -312,6 +343,38 @@ Pilot `q` values such as `1, 2, 4` for each model/context where feasible. For th
 primary strategy comparison, freeze a tested `(c, q)` setting within each model
 configuration. Investigate inference capacity separately afterward. Do not assume
 four requests fit in VRAM or that more parallel requests improve throughput.
+
+In an inference-only run, worker counts above both admission/backend capacity may
+produce effectively the same inference concurrency. Mark these as saturation
+controls rather than claiming different GPU parallelism. The four CPU-relative
+worker counts remain the main CPU and mixed-workload grid; CPU work does not by
+itself prove that more workers help. Test models separately rather than loading
+multiple models on the GPU to manufacture additional capacity.
+
+## Mixed CPU and inference workload
+
+The report will contain AI-generated topic summaries, important terms per topic,
+document pairs with substantial lexical overlap, and potential duplicate content
+for human inspection. The CPU branch uses original source text, not AI embeddings
+or an additional model. It does not remove documents or alter topic grouping.
+
+Tasks include normalization and deterministic lexical counts per document, corpus
+document-frequency reduction, per-document TF-IDF vector construction, bounded
+batches of pairwise cosine comparisons, per-topic term aggregation, and stable
+merging of report fields. The detailed contract and dependency visualization are
+in [mixed-workload.md](mixed-workload.md).
+
+CPU preparation releases each document's classification independently. Corpus
+statistics wait for all document feature counts, but only on the CPU side graph;
+this is not a new classification-to-summary barrier. Topic term aggregation also
+requires finalized membership. Final report assembly joins CPU analysis and AI
+topic results, so both are meaningful work contributing to completion.
+
+Use the same CPU source-analysis graph, algorithms, and parameters in T1 and T2
+for a given corpus. Keep AI aggregation differences explicit. Lexical similarity
+flags overlap rather than proving semantic equivalence, plagiarism, factual
+accuracy, or a definitive duplicate. Profile CPU cost and analyze it separately
+from HTTP wait and backend inference.
 
 ## Workload scale and classification
 
@@ -323,15 +386,15 @@ matrix. Ensure selected performance workloads expose enough ready work for `p=16
 Include balanced and skewed topic populations, uniform and skewed task costs, and
 balanced/irregular nested decompositions. Record graph node/edge counts, width,
 depth, document lengths, chunk counts, topic-group membership, aggregation levels,
-and aggregation fan-in. Document generation
-seeds and source provenance. Model input/output limits must remain controlled.
+and aggregation fan-in. Document generation seeds and source provenance must be
+recorded. Model input/output limits must remain controlled.
 
 Implement classification as one scheduled request per document in both topologies,
 with incremental grouping in the coordinator. It participates in the same worker
 and inference bounds as summarization. This replaces the current all-documents
 request and avoids growing one unbounded classification prompt. Long documents
-still require a documented bounded input
-representation or chunk-based classification rule; per-document calls alone do
+still require a documented bounded input representation or chunk-based
+classification rule; per-document calls alone do
 not guarantee context fit. Freeze that rule before experiments.
 
 The primary experiment includes live classification and pipelining. Retain the
@@ -353,7 +416,7 @@ different questions and must be analyzed separately.
 
 ## Model pilot and retention
 
-Test these initial candidates before retaining two or three:
+Pilot these four candidates with a target of three retained models:
 
 | Candidate | Pilot purpose |
 | --- | --- |
@@ -368,28 +431,54 @@ fact coverage, completion failures, latency, GPU placement/memory, and feasible
 concurrency. Define the quality rubric and acceptance rules before inspecting
 pilot outcomes. Keep selection examples separate from final evaluation examples.
 
-Retain two or three models meeting useful-output requirements and representing
+Retain three models meeting useful-output requirements and representing
 informative quality/resource tradeoffs, not simply the fastest responses. If fewer
-qualify, document that result instead of keeping unsuitable models to meet a quota.
+qualify, document that constraint and revisit candidates/scope instead of keeping
+unsuitable models to meet a quota.
 Record exact model digest, quantization, backend, context, generation settings,
 and software versions. Keep one model loaded at a time for isolated comparisons.
 
 ## Experiment matrix and measurement protocol
 
-The core parallel matrix is:
+### Three evaluation tracks
+
+| Track | Main question | Scope and controls |
+| --- | --- | --- |
+| Controlled CPU experiments | How do execution structures and policies respond to topology and task-cost skew? | CPU-bound synthetic T1/T2, all three strategies, both policies, `p={4,7,8,16}`, plus sequential; no Ollama or model dimension. |
+| Mixed document analysis | How does scheduling behave when useful CPU analysis overlaps shared inference? | T1/T2 with lexical CPU tasks and AI tasks, all three strategies, both policies, four worker counts, three retained models, a small preselected corpus/variant set; fix `(c,q)` and generation settings within each comparison. |
+| Inference-capacity investigation | How do admission/backend settings affect feasibility and throughput? | Use the persistent pool with FIFO as reference, representative inputs and controlled `p,c`; investigate feasible `q` values such as `1,2,4` across models, then repeat selected configurations to check transfer to other strategies/policies. |
+
+Do not fully cross all inference settings, model parameters, sizes, and repetitions
+with the complete strategy matrix. These tracks preserve the research dimensions
+within the delivery window. Freeze the final selection after feasibility and run-
+budget pilots; record any excluded/infeasible configuration and its reason.
+
+The core parallel matrix for one workload variant and fixed resource setting is:
 
 ```text
-2 topologies x 5 strategies x 2 policies x 4 worker counts
-= 80 parallel configurations per selected workload variant and model/backend setting
+2 topologies x 3 strategies x 2 policies x 4 worker counts
+= 48 parallel configurations
 ```
 
 Add a sequential reference for each equivalent workload/model setting. Add the
 chain as a small control. Repeat the matrix for the selected balanced/skewed
 variants and retained models only after feasibility pilots. This multiplicative
-cost is why workload sizes and backend settings are screened first. Retain all
-five strategies on both principal topologies rather than screening out strategies
+cost is why workload sizes and backend settings are screened first. Evaluate all
+three retained strategies on both principal topologies rather than screening them out
 because they do not match the expected winner. Report any infeasible combination
 and its reason; never silently omit an unfavorable result.
+
+For three retained models, the mixed core is 144 configurations per selected
+corpus/variant and resource-setting selection, before repetitions. A naive cross
+with three `q` settings and ten repetitions would already produce 4,320 runs;
+that is a budget warning, not the planned campaign. Investigate `q` in its separate
+track rather than automatically multiplying every core run.
+
+Current context/output/timeout parameters remain configurable. Future additions
+such as temperature or CPU lexical thresholds are not assumed to be current CLI
+flags. Choose generation/context settings during pilots and freeze them for core
+strategy comparisons. Any model-parameter sensitivity investigation is secondary,
+predeclared, and bounded rather than another full Cartesian product.
 
 Start from the proposal's 30 synthetic and 10 AI repetitions per configuration,
 randomized configuration order, medians, and interquartile ranges. Estimate the
@@ -401,13 +490,21 @@ dispatch delay, inference admission waiting, and worker occupation. Record task
 start/completion and structural barrier events so observed differences can be
 explained. Worker occupation includes HTTP waiting; it is not CPU or GPU utilization.
 HTTP elapsed time cannot separate exact backend queue time from GPU computation.
+Also record CPU-task execution/CPU profiles, inference-task occupation, admission
+waiting, graph sizes, comparison counts, and report quality. Profiling can perturb
+timings; use diagnostic runs separately from the primary timed repetitions.
 
 Primary execution timing starts after loading and validating source inputs and
-predeclared document/chunk structure, immediately before classification tasks are
-released. It ends when the report task finishes. Include classification, incremental
+predeclared document/chunk structure, immediately before the first scheduled CPU
+preparation tasks are released. It ends when the complete report task finishes.
+Include CPU feature/statistics/vector/comparison tasks, classification, incremental
 routing/dependency construction and validation, summary tasks, required joins, and
-topic combinations. Save artifacts outside that interval. An optional secondary
-metric ends at the last topic combination; it does not replace primary makespan.
+topic combinations and CPU report merging. Do not perform lexical preprocessing
+outside the interval and then claim it as measured worker work. Save artifacts
+outside that interval. An optional secondary metric ends at the last AI topic
+combination; it excludes unfinished CPU analysis
+and does not replace primary makespan. Synthetic runs use analogous release-to-
+completion boundaries without pretending to perform AI calls.
 Auxiliary classification-excluded experiments must label their different boundaries.
 Use equivalent boundaries and task functions across strategies. Exclude model
 loading through explicit warm-up/residency handling when measurement begins;
@@ -429,20 +526,25 @@ the two document topologies differ in task decomposition as well as shape.
 
 ## Implementation sequence and acceptance gates
 
-1. Define reusable, deterministic workload descriptions for T1 and T2, with the
+1. Redesign the sequential reference around the mixed report: CPU preprocessing,
+   lexical features, source-analysis graph, per-document classification, and the
+   same T1/T2 task definitions intended for all parallel executors. This is the
+   next implementation step; documentation changes do not implement it.
+2. Define reusable, deterministic workload descriptions for T1 and T2, with the
    chain control, stable task IDs, validated dependencies, fixed aggregation order,
    and deterministic fake per-document classification. Define incremental routing,
    the membership-finalization gate, and deterministic T2 topic aggregation groups,
    while keeping early summaries and locally ready group combinations eligible.
-2. Define executor/policy contracts and add the two master-worker variants with
+3. Define executor/policy contracts and add the persistent worker pool with
    bounded dispatch, coordinator ownership, cancellation, and inference admission.
-3. Add fixed/dynamic fork-join and staged MapReduce without changing logical work;
+4. Add fixed fork-join and MapReduce without changing logical work;
    test their join/partition semantics and make policy scope inspectable.
-4. Add critical-path estimation/ranking and synthetic tasks; verify readiness,
+5. Add critical-path estimation/ranking and synthetic tasks; verify readiness,
    bounds, failure shutdown, and stable report assembly before measuring.
-5. Add scalable classification/chunking and configuration, then run model and
-   resource pilots and freeze retained models and numeric workload limits.
-6. Add the repeatable measurement harness and execute the predeclared final matrix.
+6. Add scalable classification/chunking and configuration, profile real CPU work,
+   then run model/resource pilots and freeze retained models and workload limits.
+7. Add the repeatable measurement harness and execute the three bounded evaluation
+   tracks. Optional strategies and parameter sweeps follow only if time permits.
 
 Use fake tasks, controlled channels, and a fake model to prove concurrency bounds,
 dependency correctness, cancellation, declared-input isolation, and no leaked
@@ -454,11 +556,13 @@ Before final benchmarking, freeze partition rules, fork thresholds that preserve
 the predefined workload, barrier placement, chunk/context budgets, maximum topic
 group size, singleton handling, aggregation-tree construction rules, pilot cost
 estimates, quality criteria, retained models, `(c, q)`, corpus variants, and run
-budget in a versioned experiment configuration. These pilot-dependent values are
-the remaining decisions; the topology/strategy comparison and ownership contracts
+budget, CPU tokenizer/weighting rules, comparison batch sizes, keyword/overlap
+thresholds, and fixed model settings in a versioned experiment configuration.
+These pilot-dependent values are the remaining decisions; the topology/strategy
+comparison and ownership contracts
 above are agreed now. No implementation or benchmark results are implied by this doc.
 
-The sequential reference must be adapted to the same per-document classification
-and task definitions before performance comparisons. The current one-call,
-all-document classification baseline performs different work and is not a fair
+The sequential reference must be adapted to the same CPU work, per-document
+classification, and task definitions before performance comparisons. The current
+one-call, all-document classification baseline performs different work and is not a fair
 timing reference for the future pipelined workload without that adaptation.

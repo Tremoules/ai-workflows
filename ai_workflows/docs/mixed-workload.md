@@ -1,0 +1,170 @@
+# Mixed CPU and inference document analysis
+
+Agreed scope revision: 2026-10-22. This is a future workload contract. The current
+sequential program does not yet implement CPU lexical analysis, chunking, or the
+new per-document classification pipeline. See [engine.md](engine.md) for existing
+behavior and [strategy.md](strategy.md) for executors and evaluation tracks.
+
+## Useful report output
+
+The final Markdown report will contain:
+
+1. AI-generated topic summaries.
+2. Important terms per topic, computed from source-document lexical statistics.
+3. Document pairs with substantial lexical overlap, with scores and document IDs.
+4. Potential duplicate content for human inspection, with the rule/threshold used.
+
+Retain machine-readable CPU results and configuration alongside inference outputs.
+High lexical similarity is not proof of semantic equivalence, plagiarism, factual
+accuracy, or a definitive duplicate. Do not remove, skip, or reassign source
+documents based on overlap in the primary workload. This keeps the summarization
+work unchanged while adding a useful report section.
+
+## Task families and dependencies
+
+| Task family | Resource | Dependencies and output |
+| --- | --- | --- |
+| Prepare document | CPU worker | Loaded UTF-8 source; normalize document structure, prepare deterministic chunk boundaries, and compute lexical counts. Preserve a source representation suitable for model input. |
+| Classify document | Worker + inference permit | That document's preparation only; return and validate one topic ID. |
+| Summarize document/chunks | Worker + inference permit | That document's classification and prepared text/chunks; T1/T2 determine aggregation shape. |
+| Finalize membership | Go coordination | All validated classifications; freeze topic membership and T2 aggregation groups. |
+| Reduce corpus statistics | CPU worker | All document lexical counts; publish immutable document frequencies and vocabulary. |
+| Build document vector | CPU worker | That document's counts and completed corpus statistics; output a sparse normalized TF-IDF vector. |
+| Compare pair batch | CPU worker | Vectors for the exact document pairs in the batch; output scored pairs without shared writes. |
+| Aggregate topic terms | CPU worker | Finalized membership and vectors for that topic's documents; output ranked important terms. |
+| Merge overlap findings | CPU worker | All pair-batch outputs; apply frozen reporting thresholds, stable ranking, and result limits. |
+| Assemble lexical report fields | Go coordination | Topic-term results and overlap/duplicate findings. |
+| Assemble complete report | Go presentation | All final AI topic summaries and lexical report fields; stable topic/document ordering. |
+
+The task families above are logical roles, not new package names or existing CLI
+options. Chunk construction applies where required; classification of long source
+documents still needs a separately specified bounded input rule.
+
+Normalize lexical tokens separately from model input. Lowercasing, stop-word
+filtering, and punctuation rules must not silently destroy the original text's
+meaning or capitalization before it reaches the model.
+
+## Shared CPU side graph
+
+The following overview compresses many per-document and pair-batch tasks into
+families. It is a dependency diagram, not an instruction to finish the whole
+preparation family before starting any classification.
+
+```mermaid
+flowchart TB
+    P["CPU: prepare each document independently"]
+    C["Inference: classify each prepared document"]
+    S["Inference: document/chunk summaries<br/>after their own classification"]
+    M["Go: finalize membership<br/>all classifications"]
+    A["Inference: T1 or T2 topic aggregation"]
+    I["CPU: corpus document-frequency reduction<br/>all document feature counts"]
+    V["CPU: per-document TF-IDF vectors"]
+    B["CPU: independent pair-comparison batches"]
+    O["CPU: merge overlap and potential-duplicate findings"]
+    T["CPU: important terms per topic"]
+    L["Go: lexical report fields"]
+    R["Go: complete Markdown report"]
+    P --> C
+    C --> S
+    C --> M
+    S --> A
+    M --> A
+    P --> I
+    P --> V
+    I --> V
+    V --> B
+    B --> O
+    V --> T
+    M --> T
+    O --> L
+    T --> L
+    A --> R
+    L --> R
+    classDef cpu fill:#ffedd5,stroke:#9a3412,color:#111827
+    classDef go fill:#dbeafe,stroke:#1e40af,color:#111827
+    class P,I,V,B,O,T cpu
+    class M,L,R go
+```
+
+Corpus statistics require all document feature counts, but this join affects only
+the lexical branch. Document classification and summarization continue independently.
+Pair comparisons are corpus-wide, including cross-topic pairs, and do not require
+classification labels. Topic-term aggregation does require finalized membership.
+The final report joins both branches, so unfinished CPU analysis remains part of
+primary makespan even after the last model call finishes.
+
+The same source-analysis side graph is added to T1 and T2. Their names describe
+the inference aggregation spine; the full mixed DAG also has cross-document
+corpus-statistics dependencies. Do not claim the entire mixed graph is a pure tree.
+
+## Deterministic lexical analysis contract
+
+Use source term frequencies and corpus document frequencies to build TF-IDF
+vectors, then compare vectors with cosine similarity. These are CPU algorithms
+implemented in Go, not embeddings from another AI model. The mathematical method
+is described in the [text feature extraction reference](https://scikit-learn.org/stable/modules/feature_extraction.html#text-feature-extraction);
+this link does not introduce a Python or scikit-learn runtime dependency.
+
+Before implementation/measurement, specify and version tokenization, normalization,
+language/stop-word handling, term weighting and IDF smoothing, vector normalization,
+zero-vector handling, and topic-term aggregation. Fix tie-breaking by stable
+term/document ID and use deterministic reduction order for floating-point scores.
+Summing document term weights within a topic is an initial candidate; the exact
+formula is an implementation decision to freeze and test, not a new experiment axis.
+
+Partition unordered document pairs into deterministic bounded batches. Each pair
+appears once, self-comparisons are excluded, and the batching is identical across
+executors for the same corpus. For `D` documents there are `D*(D-1)/2` pairs.
+Do not automatically store a dense matrix; keep vectors sparse and use a fixed
+reporting/storage policy to bound memory as the corpus grows.
+
+Workers produce local outputs. The coordinator merges counts, publishes immutable
+statistics, and reduces comparison results in a stable order. No worker mutates
+a shared results map, vocabulary, or vector concurrently. Go coordination work
+may still consume CPU, but task resource labels distinguish it from substantial
+scheduled CPU analysis and inference calls.
+
+Keyword count, overlap/duplicate-candidate thresholds, comparison batch size,
+and result limits are configurable future settings. Choose them with separate
+pilot data and freeze them within scheduler comparisons. A threshold produces
+a candidate for inspection, not a definitive duplicate judgement. Thresholds and
+batch sizes are not automatically additional dimensions in the full experiment matrix.
+
+## Resource-aware execution
+
+- A scheduled CPU task requires one of `p` worker slots.
+- An inference task requires a worker slot and an admission permit from `c`.
+- Ollama's separately configured `q` limits backend per-model request parallelism;
+  the GPU's internal execution remains managed by Ollama and its backend.
+- Reserve inference capacity before dispatch so workers are not filled by requests
+  waiting on an application semaphore while CPU tasks are ready.
+- With `p=8`, `c=4`, and feasible `q=4`, up to four inference tasks and four CPU
+  tasks can be in progress together, provided dependencies expose enough work.
+- `GOMAXPROCS` limits simultaneous execution of Go code, not outstanding HTTP
+  requests. CPU workers and an inference backend using CPU resources may contend;
+  record actual model placement and backend settings.
+
+The worker grid `{4,7,8,16}` is motivated by the eight-core machine for CPU/mixed
+experiments, not by GPU core count. Profile the actual CPU branch first. Pairwise
+work grows with the corpus but may still be inexpensive for these datasets; do not
+inflate it through pointless repeats. Use controlled CPU-bound synthetic workloads
+for interpretable scheduler results if real lexical tasks remain too small.
+
+Use Go CPU/block/mutex profiles in diagnostic runs to distinguish computation,
+HTTP waiting, and synchronization. Do not conflate elapsed worker occupation with
+active CPU usage or GPU utilization. See [Go diagnostics](https://go.dev/doc/diagnostics#profiling).
+
+## Sequential reference and delivery scope
+
+The next code-design step is adapting sequential execution to these same task
+families, report fields, per-document classifications, and aggregation definitions.
+Only then can it serve as a fair timing reference for parallel versions. Tests
+will need known lexical fixtures, zero/empty-vocabulary cases, complete unique pair
+coverage, stable rankings, failure handling, and report joins, in addition to the
+existing workflow correctness tests.
+
+This is not a request to implement all features in the current documentation
+change. Required parallel executors are persistent worker pool, fixed fork-join,
+and MapReduce; evaluation uses controlled CPU, mixed analysis, and a separate
+inference-capacity investigation. See the [strategy](strategy.md#experiment-matrix-and-measurement-protocol)
+for the reduced 48-configuration core and model-selection budget.

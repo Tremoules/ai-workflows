@@ -18,6 +18,8 @@ planned future work.
   all-strategy comparison, synchronization contracts, worker grid, and model pilots.
 - [DAG visualizations](ai_workflows/docs/topologies.md): editable Mermaid graphs
   showing both topologies, classification pipelining, and local aggregation joins.
+- [Mixed CPU/inference workload](ai_workflows/docs/mixed-workload.md): planned
+  lexical analysis, useful report fields, task resources, and CPU/inference overlap.
 - [Example dataset](ai_workflows/examples/document-analysis/README.md): six
   synthetic documents across three topics, with a separate classification key.
 

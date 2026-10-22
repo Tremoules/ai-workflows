@@ -3,6 +3,10 @@
 For a detailed walkthrough with source line references, see the
 [engine guide](../docs/engine.md). For future execution strategies and measurement
 plans, see the [strategy roadmap](../docs/design.md).
+The [agreed strategy](../docs/strategy.md) now requires three parallel executors,
+and the [mixed-workload contract](../docs/mixed-workload.md) defines planned CPU
+analysis and resource admission. This page describes current sequential packages;
+those future tasks and executors are not yet implemented.
 
 These packages belong to this module. The dependency direction is:
 

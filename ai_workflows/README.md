@@ -100,12 +100,19 @@ references. The [strategy roadmap](docs/design.md) separates current behavior
 from planned execution approaches and measurements guided by Gustavo's tips.
 
 The [agreed experimental strategy](docs/strategy.md) records the selected two
-topologies, five execution strategies, FIFO/critical-path comparison, synchronization
+topologies, three execution strategies (persistent pool, fixed fork-join, MapReduce),
+FIFO/critical-path comparison, synchronization
 rules, worker counts, workload scaling, and model-selection pilots. It describes
 future work; the command above still runs only the sequential baseline.
 
 See [DAG visualizations](docs/topologies.md) for rendered Mermaid examples of
 both future topologies, including classification gates and grouped topic joins.
+
+The [mixed-workload contract](docs/mixed-workload.md) describes future CPU lexical
+analysis: important terms, document overlap, and potential duplicate findings
+alongside AI summaries. The revised evaluation has controlled CPU, mixed analysis,
+and separate inference-capacity tracks, with three target models. These features
+and the corresponding sequential-engine refactor are planned, not implemented.
 
 ## Validation and tests
 

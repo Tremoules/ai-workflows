@@ -1,5 +1,6 @@
 # DAG topology visualizations
 
+Revised 2026-10-22 for the mixed CPU/inference workload and three retained executors.
 These Mermaid diagrams describe the agreed future workflows, not the current
 sequential engine. Open this Markdown file on GitHub to see the rendered graphs,
 or use a Markdown preview with Mermaid support. The diagrams remain editable text
@@ -15,16 +16,25 @@ See [strategy.md](strategy.md) for the full experimental decisions and
 - All incoming dependencies must finish before a task is eligible. Capacity and
   FIFO/critical-path selection determine when eligible work actually starts.
 - Classification and summaries are model calls. Membership finalization and final
-  report assembly are Go-only coordination/presentation work.
+  report assembly are Go-only coordination/presentation work. Orange nodes denote
+  scheduled CPU analysis; these do not acquire inference permits.
 - The membership node requires every classification. It never blocks early
   document or chunk summarization.
 - Workers, channels, semaphores, and executor-specific extra barriers are not
-  graph nodes here. Both graphs can be executed by every selected strategy.
+  graph nodes here. Both graphs can be executed by the persistent pool, fixed
+  fork-join, and MapReduce. CPU task-family boxes compress the detailed side graph
+  in [mixed-workload.md](mixed-workload.md); they are not each one indivisible task.
 
 For a readable paired example, both diagrams use eight documents and two topics:
 documents 1-4 belong to Topic A, and documents 5-8 belong to Topic B. These labels
 illustrate one possible classification result; actual routing is discovered from
 the model. This is not a change to the six-document, three-topic sample dataset.
+
+Both inference spines also include the same source-analysis CPU side graph. Corpus
+statistics join document feature counts, without blocking classification or summaries.
+The complete report joins final AI topic results, important terms, and overlap/
+potential-duplicate findings. The complete mixed graph therefore has additional
+cross-document dependencies beyond the named inference topology.
 
 ## T1: Topic fan-out/fan-in DAG
 
@@ -34,6 +44,14 @@ Topic A does not wait for Topic B's summaries, or vice versa.
 
 ```mermaid
 flowchart TB
+    P1["CPU prepare document 1<br/>text and lexical counts"]
+    P2["CPU prepare document 2<br/>text and lexical counts"]
+    P3["CPU prepare document 3<br/>text and lexical counts"]
+    P4["CPU prepare document 4<br/>text and lexical counts"]
+    P5["CPU prepare document 5<br/>text and lexical counts"]
+    P6["CPU prepare document 6<br/>text and lexical counts"]
+    P7["CPU prepare document 7<br/>text and lexical counts"]
+    P8["CPU prepare document 8<br/>text and lexical counts"]
     C1["Classify document 1"]
     C2["Classify document 2"]
     C3["Classify document 3"]
@@ -50,10 +68,15 @@ flowchart TB
     S6["Summarize document 6"]
     S7["Summarize document 7"]
     S8["Summarize document 8"]
+    I["CPU corpus document frequencies"]
+    V["CPU per-document vectors<br/>task family"]
+    B["CPU pair-comparison batches<br/>task family"]
+    O["CPU merge overlap and<br/>potential-duplicate findings"]
+    T["CPU important terms per topic<br/>task family"]
     M["Finalize topic membership<br/>Go: validate all classifications"]
     TA["Combine Topic A<br/>documents 1-4"]
     TB["Combine Topic B<br/>documents 5-8"]
-    R["Assemble final report<br/>Go: join both topic results"]
+    R["Assemble final report<br/>Go: AI summaries and lexical findings"]
 
     C1 --> S1
     C2 --> S2
@@ -84,6 +107,32 @@ flowchart TB
     TA --> R
     TB --> R
 
+    P1 --> C1
+    P1 --> I
+    P2 --> C2
+    P2 --> I
+    P3 --> C3
+    P3 --> I
+    P4 --> C4
+    P4 --> I
+    P5 --> C5
+    P5 --> I
+    P6 --> C6
+    P6 --> I
+    P7 --> C7
+    P7 --> I
+    P8 --> C8
+    P8 --> I
+    I --> V
+    V --> B
+    B --> O
+    V --> T
+    M --> T
+    O --> R
+    T --> R
+
+    classDef cpu fill:#ffedd5,stroke:#9a3412,color:#111827
+    class P1,P2,P3,P4,P5,P6,P7,P8,I,V,B,O,T cpu
     classDef coordination fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef aggregation fill:#dcfce7,stroke:#166534,color:#111827
     class M,R coordination
@@ -106,6 +155,14 @@ ready. Final topic summaries join their group results; the report joins the topi
 
 ```mermaid
 flowchart TB
+    P1["CPU prepare document 1<br/>text and lexical counts"]
+    P2["CPU prepare document 2<br/>text and lexical counts"]
+    P3["CPU prepare document 3<br/>text and lexical counts"]
+    P4["CPU prepare document 4<br/>text and lexical counts"]
+    P5["CPU prepare document 5<br/>text and lexical counts"]
+    P6["CPU prepare document 6<br/>text and lexical counts"]
+    P7["CPU prepare document 7<br/>text and lexical counts"]
+    P8["CPU prepare document 8<br/>text and lexical counts"]
     C1["Classify document 1"]
     C2["Classify document 2"]
     C3["Classify document 3"]
@@ -138,6 +195,11 @@ flowchart TB
     D6["Combine document 6 chunks"]
     D7["Combine document 7 chunks"]
     D8["Combine document 8 chunks"]
+    I["CPU corpus document frequencies"]
+    V["CPU per-document vectors<br/>task family"]
+    B["CPU pair-comparison batches<br/>task family"]
+    O["CPU merge overlap and<br/>potential-duplicate findings"]
+    T["CPU important terms per topic<br/>task family"]
     M["Finalize membership and fixed groups<br/>Go: all classifications validated"]
     GA1["Combine Topic A group 1<br/>documents 1 and 2"]
     GA2["Combine Topic A group 2<br/>documents 3 and 4"]
@@ -145,7 +207,7 @@ flowchart TB
     GB2["Combine Topic B group 2<br/>documents 7 and 8"]
     TA["Final Topic A summary"]
     TB["Final Topic B summary"]
-    R["Assemble final report<br/>Go: join both topic results"]
+    R["Assemble final report<br/>Go: AI summaries and lexical findings"]
 
     C1 --> K11
     C1 --> K12
@@ -206,6 +268,32 @@ flowchart TB
     TA --> R
     TB --> R
 
+    P1 --> C1
+    P1 --> I
+    P2 --> C2
+    P2 --> I
+    P3 --> C3
+    P3 --> I
+    P4 --> C4
+    P4 --> I
+    P5 --> C5
+    P5 --> I
+    P6 --> C6
+    P6 --> I
+    P7 --> C7
+    P7 --> I
+    P8 --> C8
+    P8 --> I
+    I --> V
+    V --> B
+    B --> O
+    V --> T
+    M --> T
+    O --> R
+    T --> R
+
+    classDef cpu fill:#ffedd5,stroke:#9a3412,color:#111827
+    class P1,P2,P3,P4,P5,P6,P7,P8,I,V,B,O,T cpu
     classDef coordination fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef aggregation fill:#dcfce7,stroke:#166534,color:#111827
     class M,R coordination
@@ -223,6 +311,8 @@ For larger topics, additional fixed aggregation levels follow the same local-joi
 rule. Group size two is an illustration, not the frozen experimental setting.
 Maximum group size, token budgets, singleton handling, and exact task counts are
 specified by the eventual workload configuration, consistently across executors.
+The CPU source-analysis branch is identical between T1 and T2 for the same corpus;
+only the AI aggregation structure changes. Lexical findings do not drop documents.
 
 ## What the diagrams do not imply
 
@@ -230,5 +320,6 @@ These graphs express dependencies, not a timeline, worker assignment, or a claim
 about which strategy wins. Independent branches may overlap, but actual overlap
 depends on workers, inference admission, backend capacity, and policy scope.
 Document any structure-specific extra barriers separately instead of silently
-adding them to one implementation's workload. T1 and T2 perform different
+adding them to one implementation's workload. CPU corpus-statistics synchronization
+is not a classification-to-summary barrier. T1 and T2 perform different
 aggregation work; comparisons must report that difference and output quality.
