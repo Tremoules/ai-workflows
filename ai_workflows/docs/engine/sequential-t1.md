@@ -2,6 +2,9 @@
 
 Back to the [general engine overview](../engine.md).
 
+For the complete startup-to-persistence path and package internals, see the
+[full code walkthrough](code-walkthrough.md).
+
 Implementation reviewed 2026-10-22. This guide describes current behavior, not the
 parallel plans. [Sequential T2](sequential-t2.md) is documented separately. The original all-document classification phase has been
 replaced by a mixed graph with per-document inference, CPU lexical tasks, and

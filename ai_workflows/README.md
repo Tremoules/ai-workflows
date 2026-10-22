@@ -185,6 +185,8 @@ output/
 ```
 
 - [Engine overview](docs/engine.md): shared architecture, contracts, and guide index.
+- [Complete code walkthrough](docs/engine/code-walkthrough.md): detailed shared main,
+  package internals, sequential T1/T2 execution, metrics, persistence, and source indexes.
 - [Sequential T1 walkthrough](docs/engine/sequential-t1.md): current task flow,
   configuration, source references, and limitations.
 - [Sequential T2 walkthrough](docs/engine/sequential-t2.md): source coverage,

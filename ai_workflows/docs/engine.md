@@ -5,6 +5,10 @@ behavior for each executor/topology combination belongs in the implementation
 [guides below](#implementation-guides). Installation is covered in [setup.md](setup.md);
 planned experiments and scope are covered in [strategy.md](strategy.md).
 
+For a detailed source-level tour, read the [complete code walkthrough](engine/code-walkthrough.md).
+It follows shared main/preflight, every package, sequential T1/T2, metrics and
+persistence, with complete example traces and declaration/test indexes.
+
 Reviewed 2026-10-22. Mixed T1 and T2 sequential references are implemented.
 Persistent worker pool, fixed fork-join, and MapReduce execution remain future work.
 

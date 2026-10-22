@@ -1,5 +1,8 @@
 # Sequential T2: nested hierarchical document analysis
 
+For shared main, every package, and the complete execution/recording lifecycle,
+see the [full code walkthrough](code-walkthrough.md).
+
 Implemented 2026-10-22. Back to the [engine overview](../engine.md). T2 runs the
 same useful CPU source-analysis branch as [T1](sequential-t1.md), with a different
 inference hierarchy. It remains entirely sequential: no worker pool, parallel

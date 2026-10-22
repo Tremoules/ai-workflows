@@ -37,6 +37,8 @@ go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
 ```
 
 See the [project README](../README.md) for all flags and behavior,
+the [complete code walkthrough](../docs/engine/code-walkthrough.md) for the normal
+program flow, every package, and both sequential topology implementations,
 the [setup guide](../docs/setup.md) for platform installation,
 the [internal package guide](internal/README.md) for implementation boundaries,
 and the [testing guide](tests/README.md) for fixtures and coverage commands.

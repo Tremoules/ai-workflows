@@ -14,6 +14,8 @@ references are implemented; parallel schedulers and experiments remain future wo
   and macOS installation and execution.
 - [Engine overview](ai_workflows/docs/engine.md): shared architecture, contracts,
   and the index of implementation guides.
+- [Complete code walkthrough](ai_workflows/docs/engine/code-walkthrough.md): detailed
+  shared main, all packages, sequential T1/T2, metrics, persistence, and source indexes.
 - [Sequential T1 guide](ai_workflows/docs/engine/sequential-t1.md): concrete task
   flow, configuration, source references, and current limits.
 - [Sequential T2 guide](ai_workflows/docs/engine/sequential-t2.md): explicit chunk
