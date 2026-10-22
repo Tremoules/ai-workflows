@@ -122,6 +122,8 @@ configuration, environment, outcome, and metrics. It defines timing boundaries a
 failure persistence; this manifest and instrumentation are not implemented yet.
 
 Tests use deterministic CPU fixtures, fake inference, and local HTTP servers.
+All suites live in the mirrored [tests/internal tree](../tests/README.md), separate
+from production packages, and exercise their public interfaces.
 Shared checks cover invalid graphs, dependency isolation, runtime registration,
 cancellation, and result ownership. Domain/executor-specific checks and numerical
 rules are documented alongside their implementation.

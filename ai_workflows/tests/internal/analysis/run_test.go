@@ -1,4 +1,4 @@
-package analysis
+package analysis_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"ai_workflows/internal/analysis"
 	"ai_workflows/internal/lexical"
 	"ai_workflows/internal/workflow"
 )
@@ -23,8 +24,8 @@ func (f generatorFunc) Generate(ctx context.Context, prompt string, schema json.
 
 // fixture includes unequal membership and an empty topic. Documents a and b have
 // identical lexical content, while c is unrelated, exercising useful CPU findings.
-func fixture() Dataset {
-	return Dataset{Documents: []Document{{ID: "a", Text: "Solar panels harvest sunlight."}, {ID: "b", Text: "Solar panels harvest sunlight."}, {ID: "c", Text: "Network packets deliver messages."}}, Topics: []Topic{
+func fixture() analysis.Dataset {
+	return analysis.Dataset{Documents: []analysis.Document{{ID: "a", Text: "Solar panels harvest sunlight."}, {ID: "b", Text: "Solar panels harvest sunlight."}, {ID: "c", Text: "Network packets deliver messages."}}, Topics: []analysis.Topic{
 		{ID: "x", Name: "Energy", Description: "first topic"}, {ID: "y", Name: "Networks", Description: "second topic"}, {ID: "z", Name: "Empty", Description: "unused topic"},
 	}}
 }
@@ -40,14 +41,14 @@ func sourceData(t *testing.T, prompt string) json.RawMessage {
 }
 
 // fakeModel validates each request's source isolation and assignment routing.
-func fakeModel(t *testing.T, calls *int) Generator {
+func fakeModel(t *testing.T, calls *int) analysis.Generator {
 	return generatorFunc(func(_ context.Context, prompt string, schema json.RawMessage) (string, error) {
 		*calls++
 		data := sourceData(t, prompt)
 		if schema != nil {
 			var source struct {
-				Document Document `json:"document"`
-				Topics   []Topic  `json:"topics"`
+				Document analysis.Document `json:"document"`
+				Topics   []analysis.Topic  `json:"topics"`
 			}
 			if err := json.Unmarshal(data, &source); err != nil {
 				t.Fatal(err)
@@ -59,10 +60,10 @@ func fakeModel(t *testing.T, calls *int) Generator {
 			if source.Document.ID == "c" {
 				topic = "y"
 			}
-			answer, _ := json.Marshal(Assignment{source.Document.ID, topic})
+			answer, _ := json.Marshal(analysis.Assignment{DocumentID: source.Document.ID, TopicID: topic})
 			return string(answer), nil
 		}
-		var document Document
+		var document analysis.Document
 		if err := json.Unmarshal(data, &document); err != nil {
 			t.Fatal(err)
 		}
@@ -70,18 +71,18 @@ func fakeModel(t *testing.T, calls *int) Generator {
 			return "Summary for " + document.ID, nil
 		}
 		var source struct {
-			Topic     Topic     `json:"topic"`
-			Summaries []Summary `json:"summaries"`
+			Topic     analysis.Topic     `json:"topic"`
+			Summaries []analysis.Summary `json:"summaries"`
 		}
 		if err := json.Unmarshal(data, &source); err != nil {
 			t.Fatal(err)
 		}
 		if source.Topic.ID == "x" {
-			if !reflect.DeepEqual(source.Summaries, []Summary{{"a", "Summary for a"}, {"b", "Summary for b"}}) {
+			if !reflect.DeepEqual(source.Summaries, []analysis.Summary{{ID: "a", Text: "Summary for a"}, {ID: "b", Text: "Summary for b"}}) {
 				t.Fatalf("wrong energy inputs: %+v", source)
 			}
 		} else if source.Topic.ID == "y" {
-			if !reflect.DeepEqual(source.Summaries, []Summary{{"c", "Summary for c"}}) {
+			if !reflect.DeepEqual(source.Summaries, []analysis.Summary{{ID: "c", Text: "Summary for c"}}) {
 				t.Fatalf("wrong network inputs: %+v", source)
 			}
 		} else {
@@ -97,7 +98,7 @@ func TestMixedSequentialPipeline(t *testing.T) {
 	config := lexical.DefaultConfig()
 	config.PairBatchSize = 2
 	calls := 0
-	result, err := RunWithConfig(context.Background(), fixture(), fakeModel(t, &calls), config, nil)
+	result, err := analysis.RunWithConfig(context.Background(), fixture(), fakeModel(t, &calls), config, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,7 @@ func TestMixedSequentialPipeline(t *testing.T) {
 			t.Fatal("missing report section: " + heading)
 		}
 	}
-	directory, err := Save(t.TempDir(), result)
+	directory, err := analysis.Save(t.TempDir(), result)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,7 @@ func TestMixedSequentialPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var saved Result
+	var saved analysis.Result
 	if err := json.Unmarshal(data, &saved); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestInvalidClassificationStopsExecution(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			calls := 0
 			model := generatorFunc(func(context.Context, string, json.RawMessage) (string, error) { calls++; return answer, nil })
-			result, err := Run(context.Background(), fixture(), model, nil)
+			result, err := analysis.Run(context.Background(), fixture(), model, nil)
 			if err == nil || !strings.Contains(err.Error(), "classify:a") || calls != 1 || result.Report != "" {
 				t.Fatalf("calls=%d err=%v", calls, err)
 			}
@@ -201,11 +202,11 @@ func TestSummaryFailure(t *testing.T) {
 		}
 		return "", fmt.Errorf("inference failed")
 	})
-	result, err := Run(context.Background(), fixture(), model, nil)
+	result, err := analysis.Run(context.Background(), fixture(), model, nil)
 	if err == nil || !strings.Contains(err.Error(), "summarize:a") || calls != 2 || result.Report != "" {
 		t.Fatalf("calls=%d error=%v", calls, err)
 	}
-	if _, err := Save(t.TempDir(), result); err == nil {
+	if _, err := analysis.Save(t.TempDir(), result); err == nil {
 		t.Fatal("saved a failed run")
 	}
 }
@@ -215,11 +216,11 @@ func TestCanonicalDocumentOrder(t *testing.T) {
 	a, b := fixture(), fixture()
 	b.Documents[0], b.Documents[2] = b.Documents[2], b.Documents[0]
 	calls := 0
-	first, err := Run(context.Background(), a, fakeModel(t, &calls), nil)
+	first, err := analysis.Run(context.Background(), a, fakeModel(t, &calls), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := Run(context.Background(), b, fakeModel(t, &calls), nil)
+	second, err := analysis.Run(context.Background(), b, fakeModel(t, &calls), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +232,7 @@ func TestCanonicalDocumentOrder(t *testing.T) {
 // A single stop-word-only document yields no lexical pairs/terms, without
 // bypassing its model tasks or producing nonfinite vector values.
 func TestSingleZeroVectorDocument(t *testing.T) {
-	data := Dataset{Documents: []Document{{ID: "only", Text: "the and is"}}, Topics: []Topic{{ID: "x", Name: "X", Description: "topic"}}}
+	data := analysis.Dataset{Documents: []analysis.Document{{ID: "only", Text: "the and is"}}, Topics: []analysis.Topic{{ID: "x", Name: "X", Description: "topic"}}}
 	calls := 0
 	model := generatorFunc(func(_ context.Context, _ string, schema json.RawMessage) (string, error) {
 		calls++
@@ -240,7 +241,7 @@ func TestSingleZeroVectorDocument(t *testing.T) {
 		}
 		return "A useful model output.", nil
 	})
-	result, err := Run(context.Background(), data, model, nil)
+	result, err := analysis.Run(context.Background(), data, model, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,8 +253,8 @@ func TestSingleZeroVectorDocument(t *testing.T) {
 // The repository dataset must load independently of its answer key, which is
 // checked here as a development fixture, never passed to inference by Load.
 func TestExampleDataset(t *testing.T) {
-	root := filepath.Join("..", "..", "examples", "document-analysis")
-	dataset, err := Load(root)
+	root := filepath.Join("..", "..", "..", "examples", "document-analysis")
+	dataset, err := analysis.Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,8 +265,8 @@ func TestExampleDataset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var expected Classification
-	if err := DecodeJSON(data, &expected); err != nil {
+	var expected analysis.Classification
+	if err := analysis.DecodeJSON(data, &expected); err != nil {
 		t.Fatal(err)
 	}
 	if err := dataset.ValidateClassification(expected); err != nil {
@@ -288,7 +289,7 @@ func TestLoadRejectsBadDocuments(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(root, "documents", "bad.txt"), data, 0644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Load(root); err == nil {
+			if _, err := analysis.Load(root); err == nil {
 				t.Fatal("accepted invalid source")
 			}
 		})

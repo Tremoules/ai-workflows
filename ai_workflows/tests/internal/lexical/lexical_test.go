@@ -1,4 +1,4 @@
-package lexical
+package lexical_test
 
 import (
 	"context"
@@ -6,12 +6,14 @@ import (
 	"math"
 	"reflect"
 	"testing"
+
+	"ai_workflows/internal/lexical"
 )
 
 // Known tokens test fixed stop words, Unicode behavior, model-input preservation,
 // line-ending normalization, repeated terms, and discarded one-character tokens.
 func TestPrepare(t *testing.T) {
-	f, err := Prepare(context.Background(), "\ufeffThe SOLAR solar, café!\r\n42 x and is.")
+	f, err := lexical.Prepare(context.Background(), "\ufeffThe SOLAR solar, café!\r\n42 x and is.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,35 +25,35 @@ func TestPrepare(t *testing.T) {
 // An analytically computed fixture verifies the IDF formula and normalization.
 func TestTFIDFAndCosine(t *testing.T) {
 	ctx := context.Background()
-	a, _ := Prepare(ctx, "apple apple banana")
-	b, _ := Prepare(ctx, "banana cherry")
-	empty, _ := Prepare(ctx, "the and is")
-	corpus, err := Statistics(ctx, []Features{a, b, empty})
+	a, _ := lexical.Prepare(ctx, "apple apple banana")
+	b, _ := lexical.Prepare(ctx, "banana cherry")
+	empty, _ := lexical.Prepare(ctx, "the and is")
+	corpus, err := lexical.Statistics(ctx, []lexical.Features{a, b, empty})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if corpus.Documents != 3 || corpus.Frequencies["banana"] != 2 || corpus.Frequencies["apple"] != 1 {
 		t.Fatalf("corpus=%+v", corpus)
 	}
-	av, err := BuildVector(ctx, a, corpus)
+	av, err := lexical.BuildVector(ctx, a, corpus)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bv, _ := BuildVector(ctx, b, corpus)
-	zero, _ := BuildVector(ctx, empty, corpus)
+	bv, _ := lexical.BuildVector(ctx, b, corpus)
+	zero, _ := lexical.BuildVector(ctx, empty, corpus)
 	apple := 2 * (math.Log(4.0/2) + 1)
 	banana := math.Log(4.0/3) + 1
 	norm := math.Sqrt(apple*apple + banana*banana)
 	if len(av.Weights) != 2 || av.Weights[0].Term != "apple" || math.Abs(av.Weights[0].Score-apple/norm) > 1e-12 {
 		t.Fatalf("vector=%+v", av)
 	}
-	identical, _ := Cosine(ctx, av, av)
-	different, _ := Cosine(ctx, av, bv)
-	emptyScore, _ := Cosine(ctx, av, zero)
+	identical, _ := lexical.Cosine(ctx, av, av)
+	different, _ := lexical.Cosine(ctx, av, bv)
+	emptyScore, _ := lexical.Cosine(ctx, av, zero)
 	if math.Abs(identical-1) > 1e-12 || different <= 0 || different >= 1 || emptyScore != 0 || len(zero.Weights) != 0 {
 		t.Fatalf("scores=%v %v %v", identical, different, emptyScore)
 	}
-	terms, err := ImportantTerms(ctx, []Vector{{Weights: []Weight{{Term: "z", Score: 1}, {Term: "a", Score: 1}}}}, 1)
+	terms, err := lexical.ImportantTerms(ctx, []lexical.Vector{{Weights: []lexical.Weight{{Term: "z", Score: 1}, {Term: "a", Score: 1}}}}, 1)
 	if err != nil || len(terms) != 1 || terms[0].Term != "a" {
 		t.Fatalf("term ties=%v err=%v", terms, err)
 	}
@@ -60,8 +62,8 @@ func TestTFIDFAndCosine(t *testing.T) {
 // Every unordered pair is generated once, including the short final batch.
 func TestPairCoverageAndBoundedMerging(t *testing.T) {
 	ids := []string{"a", "b", "c", "d", "e"}
-	batches := PairBatches(ids, 3)
-	seen := map[Pair]bool{}
+	batches := lexical.PairBatches(ids, 3)
+	seen := map[lexical.Pair]bool{}
 	for _, batch := range batches {
 		if len(batch) > 3 {
 			t.Fatal("batch too large")
@@ -76,15 +78,15 @@ func TestPairCoverageAndBoundedMerging(t *testing.T) {
 	if len(seen) != 10 || len(batches) != 4 {
 		t.Fatalf("pairs=%d batches=%d", len(seen), len(batches))
 	}
-	vectors := map[string]Vector{}
+	vectors := map[string]lexical.Vector{}
 	for _, id := range ids {
-		vectors[id] = Vector{Weights: []Weight{{Term: "same", Score: 1}}}
+		vectors[id] = lexical.Vector{Weights: []lexical.Weight{{Term: "same", Score: 1}}}
 	}
-	config := DefaultConfig()
+	config := lexical.DefaultConfig()
 	config.MaxReportedPairs = 2
-	outputs := []PairBatch{}
+	outputs := []lexical.PairBatch{}
 	for _, batch := range batches {
-		result, err := Compare(context.Background(), batch, vectors, config)
+		result, err := lexical.Compare(context.Background(), batch, vectors, config)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,21 +95,21 @@ func TestPairCoverageAndBoundedMerging(t *testing.T) {
 		}
 		outputs = append(outputs, result)
 	}
-	merged, err := Merge(context.Background(), outputs, config)
+	merged, err := lexical.Merge(context.Background(), outputs, config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if merged.Compared != 10 || merged.OverlapCount != 10 || merged.DuplicateCount != 10 || len(merged.Pairs) != 2 {
 		t.Fatalf("merged=%+v", merged)
 	}
-	if merged.Pairs[0].Pair != (Pair{"a", "b"}) || merged.Pairs[1].Pair != (Pair{"a", "c"}) {
+	if merged.Pairs[0].Pair != (lexical.Pair{Left: "a", Right: "b"}) || merged.Pairs[1].Pair != (lexical.Pair{Left: "a", Right: "c"}) {
 		t.Fatal("unstable score ties")
 	}
 }
 
 // Config failures happen before work; cancellation reaches every CPU task family.
 func TestValidationAndCancellation(t *testing.T) {
-	cases := []Config{
+	cases := []lexical.Config{
 		{TopTerms: 0, OverlapThreshold: 0.3, DuplicateThreshold: 0.9, PairBatchSize: 1, MaxReportedPairs: 1},
 		{TopTerms: 1, OverlapThreshold: 0.9, DuplicateThreshold: 0.3, PairBatchSize: 1, MaxReportedPairs: 1},
 		{TopTerms: 1, OverlapThreshold: math.NaN(), DuplicateThreshold: 0.9, PairBatchSize: 1, MaxReportedPairs: 1},
@@ -119,19 +121,19 @@ func TestValidationAndCancellation(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Prepare(ctx, "solar panels"); !errors.Is(err, context.Canceled) {
+	if _, err := lexical.Prepare(ctx, "solar panels"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := Statistics(ctx, []Features{{Counts: map[string]int{"solar": 1}}}); !errors.Is(err, context.Canceled) {
+	if _, err := lexical.Statistics(ctx, []lexical.Features{{Counts: map[string]int{"solar": 1}}}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := BuildVector(ctx, Features{Counts: map[string]int{"solar": 1}}, Corpus{Documents: 1, Frequencies: map[string]int{"solar": 1}}); !errors.Is(err, context.Canceled) {
+	if _, err := lexical.BuildVector(ctx, lexical.Features{Counts: map[string]int{"solar": 1}}, lexical.Corpus{Documents: 1, Frequencies: map[string]int{"solar": 1}}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := Compare(ctx, []Pair{{"a", "b"}}, nil, DefaultConfig()); !errors.Is(err, context.Canceled) {
+	if _, err := lexical.Compare(ctx, []lexical.Pair{{Left: "a", Right: "b"}}, nil, lexical.DefaultConfig()); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := Merge(ctx, []PairBatch{{}}, DefaultConfig()); !errors.Is(err, context.Canceled) {
+	if _, err := lexical.Merge(ctx, []lexical.PairBatch{{}}, lexical.DefaultConfig()); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

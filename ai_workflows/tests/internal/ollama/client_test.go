@@ -1,4 +1,4 @@
-package ollama
+package ollama_test
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ai_workflows/internal/ollama"
 )
 
 // The test server verifies the actual wire contract without loading a model.
@@ -38,7 +40,7 @@ func TestGenerateRequest(t *testing.T) {
 		_, _ = w.Write([]byte(`{"response":"answer","done":true,"done_reason":"stop"}`))
 	}))
 	defer server.Close()
-	client, err := New(server.URL, "test-model", 8192, 1024, time.Second)
+	client, err := ollama.New(server.URL, "test-model", 8192, 1024, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +72,7 @@ func TestGenerateFailures(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			}))
 			defer server.Close()
-			client, err := New(server.URL, "test", 8192, 1024, time.Second)
+			client, err := ollama.New(server.URL, "test", 8192, 1024, time.Second)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -84,7 +86,7 @@ func TestGenerateFailures(t *testing.T) {
 // Cancellation propagates through the HTTP request rather than waiting for the
 // configured request timeout.
 func TestCancelledRequest(t *testing.T) {
-	client, err := New("http://localhost:11434", "test", 8192, 1024, time.Second)
+	client, err := ollama.New("http://localhost:11434", "test", 8192, 1024, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +99,7 @@ func TestCancelledRequest(t *testing.T) {
 
 // Oversized prompts fail before HTTP: sources are never silently truncated.
 func TestPromptBudget(t *testing.T) {
-	client, err := New("http://localhost:11434", "test", 8192, 1024, time.Second)
+	client, err := ollama.New("http://localhost:11434", "test", 8192, 1024, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +107,7 @@ func TestPromptBudget(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "input budget") {
 		t.Fatalf("error=%v", err)
 	}
-	if _, err := New("http://localhost:11434", "test", 1024, 1024, time.Second); err == nil {
+	if _, err := ollama.New("http://localhost:11434", "test", 1024, 1024, time.Second); err == nil {
 		t.Fatal("accepted impossible context")
 	}
 }

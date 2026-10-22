@@ -1,4 +1,4 @@
-package analysis
+package analysis_test
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"ai_workflows/internal/analysis"
 	"ai_workflows/internal/lexical"
 )
 
@@ -15,14 +16,14 @@ func TestExecutorSelectionRejectsUnavailableStrategies(t *testing.T) {
 	for _, topology := range []string{"T1", "T2"} {
 		for _, executor := range []string{"masterWorker", "forkJoin", "mapReducer", "unknown"} {
 			t.Run(topology+"/"+executor, func(t *testing.T) {
-				config := DefaultWorkflowConfig()
+				config := analysis.DefaultWorkflowConfig()
 				config.Executor, config.Topology = executor, topology
 				calls := 0
 				model := generatorFunc(func(context.Context, string, json.RawMessage) (string, error) {
 					calls++
 					return "", nil
 				})
-				result, err := RunConfigured(context.Background(), t2Fixture(), model, lexical.DefaultConfig(), config, nil)
+				result, err := analysis.RunConfigured(context.Background(), t2Fixture(), model, lexical.DefaultConfig(), config, nil)
 				if err == nil || !strings.Contains(err.Error(), "executor") || calls != 0 || len(result.Execution) != 0 {
 					t.Fatalf("unavailable executor ran: calls=%d error=%v", calls, err)
 				}

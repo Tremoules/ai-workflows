@@ -160,6 +160,7 @@ cmd/ai-workflows/     CLI configuration and cancellation
 internal/workflow/   Generic typed tasks, graph validation, sequential execution
 internal/lexical/    CPU features, TF-IDF, similarity, batches, deterministic ranking
 internal/analysis/   T1/T2 construction, chunk plans, reductions, reports, saving
+tests/internal/      Test suites mirroring the production internal packages
 internal/ollama/     Cancellable HTTP transport and prompt/response checks
 examples/           Synthetic source documents and separate classification key
 ```
@@ -170,6 +171,7 @@ examples/           Synthetic source documents and separate classification key
 - [Sequential T2 walkthrough](docs/engine/sequential-t2.md): source coverage,
   classification representation, bounded reductions, and singleton behavior.
 - [Internal packages](internal/README.md): ownership and execution boundaries.
+- [Testing guide](tests/README.md): mirrored suites, fixtures, and coverage commands.
 - [Lexical algorithm](internal/lexical/README.md): exact v1 rules and limitations.
 - [Mixed-workload contract](docs/mixed-workload.md): CPU/inference dependencies.
 - [Topology diagrams](docs/topologies.md): T1 and T2 with the common CPU branch.
@@ -187,6 +189,8 @@ go vet ./...
 go build ./cmd/ai-workflows
 ```
 
+Tests live under `tests/internal/`, mirroring production packages. The
+[testing guide](tests/README.md) covers suite selection and cross-package coverage.
 Tests use fake inference and local HTTP servers, not a GPU or downloaded model.
 They cover graph expansion/validation, input isolation, cancellation, classification,
 CPU formulas, pair coverage/top-K reductions, zero vectors, report joins, and saved

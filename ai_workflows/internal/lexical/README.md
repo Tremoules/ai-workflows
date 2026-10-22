@@ -61,5 +61,5 @@ explicit rank tie-breaks. Features, vectors, and statistics are treated as immut
 once published. Task-local outputs are merged by the coordinator. CPU functions
 check the supplied context; no goroutines or shared mutable result maps are used.
 
-See `lexical_test.go` for numerical fixtures, Unicode/stop-word behavior, empty
+See [lexical tests](../../tests/internal/lexical/lexical_test.go) for numerical fixtures, Unicode/stop-word behavior, empty
 vectors, pair coverage, deterministic top-K, invalid configuration, and cancellation.

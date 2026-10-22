@@ -8,6 +8,8 @@ references are implemented; parallel schedulers and experiments remain future wo
 ## Start here
 
 - [Executor README](ai_workflows/README.md): functionality, configuration, and tests.
+- [Testing guide](ai_workflows/tests/README.md): mirrored test layout, suite selection,
+  fixtures, and coverage commands.
 - [Setup and run guide](ai_workflows/docs/setup.md): Windows, Debian, Arch Linux,
   and macOS installation and execution.
 - [Engine overview](ai_workflows/docs/engine.md): shared architecture, contracts,

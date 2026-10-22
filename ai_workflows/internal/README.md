@@ -75,7 +75,8 @@ limit. The client does not control GPU kernels or change server parallelism.
 
 ## Validation
 
-Tests sit beside source files and use fake generators or loopback HTTP servers.
+Tests live under the mirrored [tests/internal tree](../tests/README.md), separated
+from production source, and use fake generators or loopback HTTP servers.
 They exercise invalid/dynamic graphs, cancellation, domain routing, declared-input
 isolation, lexical formulas, unique pair coverage, bounded reduction, and reports.
 No tests download or invoke a model. CPU/inference overlap is a future executor
