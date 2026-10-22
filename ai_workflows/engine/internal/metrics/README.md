@@ -1,0 +1,32 @@
+# Metrics collector
+
+Executor-independent, in-memory wall-clock observations. The package does not
+import analysis, workflow, Ollama, or filesystem packages. One recorder belongs to
+one run and owns its observation state behind a mutex; snapshots own their data.
+Published task results remain owned by the workflow coordinator, separately.
+
+The domain supplies a terminal task ID and named milestone dependency sets with
+`Configure`, starts timing with `Begin`, and calls `Finish(ctx, err)` afterwards.
+`WithRecorder` attaches the optional recorder to the workflow context. The same
+context must reach tasks and the model client; do not replace it with a background
+context inside a worker.
+
+Executors register each validated task once, use `StartTask` to attach task ID
+correlation, call `RunFinished` directly after `Run`, and `TaskFinished` after
+coordinator publication or failure. Expansion validation is outside the Run span.
+Future parallel executors must wait for workers to stop before final snapshots.
+Request observations are local to one client call and published once at return.
+The observation handle itself must not be shared by multiple requests.
+
+Every observation reads the injected clock (`time.Now` by default). Tests use a
+controllable clock to verify boundaries without sleeps. Collector clock calls are
+serialized; caller-supplied clocks must remain monotonic. Offset/duration fields
+are integer nanoseconds. Task/request arrays are detailed observations; sums of
+overlapping durations are not makespan or utilization.
+
+Omitted backend fields stay null. Aggregates include reported/total request counts
+so partial token/duration coverage is visible. Actual zero values are retained.
+Named milestones stay null until every expected task successfully completes.
+
+See the [run-record specification](../../../docs/run-records.md) and
+[collector tests](../../tests/internal/metrics/recorder_test.go).

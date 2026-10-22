@@ -18,6 +18,10 @@ to `../output/runs/run-*`. Paths resolve from the working directory, including
 when running a compiled executable. Pass explicit `-dataset` and `-output` paths
 when running from another location.
 
+Each started workflow has a `run.json` configuration/metrics/outcome record;
+successful workflows also save `results.json` and `report.md`. See the
+[run-record guide](../docs/run-records.md) for timing boundaries and failure handling.
+
 Build on Windows:
 
 ```powershell

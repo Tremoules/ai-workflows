@@ -4,6 +4,7 @@ package analysis
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,8 +29,19 @@ type Topic struct {
 
 // Dataset contains source documents and allowed topics, never the answer key.
 type Dataset struct {
-	Documents []Document
-	Topics    []Topic
+	Documents    []Document
+	Topics       []Topic
+	Sources      []SourceFile
+	TopicsSHA256 string
+}
+
+// SourceFile captures original input identity at the same read used by Load.
+// The answer key is deliberately excluded, and normalized hashes are separate.
+type SourceFile struct {
+	DocumentID string `json:"document_id"`
+	Filename   string `json:"filename"`
+	Bytes      int    `json:"bytes"`
+	SHA256     string `json:"sha256"`
 }
 
 // Assignment links one known document to one allowed topic.
@@ -75,6 +87,7 @@ func Load(directory string) (Dataset, error) {
 		return dataset, fmt.Errorf("decode topics: %w", err)
 	}
 	dataset.Topics = config.Topics
+	dataset.TopicsSHA256 = fmt.Sprintf("%x", sha256.Sum256(data))
 	entries, err := os.ReadDir(filepath.Join(directory, "documents"))
 	if err != nil {
 		return dataset, fmt.Errorf("read document directory: %w", err)
@@ -91,7 +104,9 @@ func Load(directory string) (Dataset, error) {
 			return dataset, fmt.Errorf("document %s is not UTF-8", entry.Name())
 		}
 		text := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
-		dataset.Documents = append(dataset.Documents, Document{ID: strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name())), Text: text})
+		id := strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))
+		dataset.Documents = append(dataset.Documents, Document{ID: id, Text: text})
+		dataset.Sources = append(dataset.Sources, SourceFile{DocumentID: id, Filename: filepath.ToSlash(filepath.Join("documents", entry.Name())), Bytes: len(data), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
 	}
 	return dataset, dataset.Validate()
 }

@@ -12,7 +12,9 @@ import (
 
 	"ai_workflows/internal/analysis"
 	"ai_workflows/internal/lexical"
+	"ai_workflows/internal/metrics"
 	"ai_workflows/internal/ollama"
+	"ai_workflows/internal/runrecord"
 )
 
 // main keeps process exit handling separate from run so deferred cleanup runs.
@@ -26,6 +28,7 @@ func main() {
 // run configures a single sequential execution. Relative paths are resolved
 // against the current directory; examples assume the ai_workflows/engine module root.
 func run() error {
+	setupStart := time.Now()
 	datasetPath := flag.String("dataset", "../data/examples/document-analysis", "Directory containing topics.json and documents/*.txt")
 	outputPath := flag.String("output", "../output/runs", "Parent directory for successful run artifacts")
 	baseURL := flag.String("ollama-url", "http://localhost:11434", "Ollama server URL")
@@ -70,16 +73,40 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	inference := analysis.InferenceSettings{URL: *baseURL, Model: *modelName, Context: *contextSize, MaxTokens: *maxTokens, Timeout: timeout.String()}
+	config, err := runrecord.Resolve(workflowConfig, lexicalConfig, inference, *datasetPath, *outputPath, os.Args[1:])
+	if err != nil {
+		return err
+	}
+	software, environment := runrecord.LocalMetadata(ctx)
+	backend := client.Metadata(ctx)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	recorder := metrics.New(nil)
+	writer, err := runrecord.Create(runrecord.Manifest{Identity: runrecord.Identity{StartedAt: setupStart.UTC()}, Config: config, Inputs: runrecord.Fingerprint(dataset), Software: software, Environment: environment, Backend: backend, Metrics: runrecord.Measurements{Snapshot: recorder.Snapshot()}})
+	if err != nil {
+		return err
+	}
 	fmt.Printf("Mixed %s workflow, executor %s: %d documents, %d topics, model %s\n", workflowConfig.Topology, workflowConfig.Executor, len(dataset.Documents), len(dataset.Topics), *modelName)
-	result, err := analysis.RunConfigured(ctx, dataset, client, lexicalConfig, workflowConfig, func(id string) { fmt.Println("Running", id) })
-	if err != nil {
-		return err
+	fmt.Printf("Inference: context=%d max-tokens=%d timeout=%s temperature=0 residency=uncontrolled\n", config.Inference.Context, config.Inference.MaxTokens, config.Inference.Timeout)
+	fmt.Printf("T2 parameters (applicable=%t): chunk-bytes=%d classification-bytes=%d group-size=%d\n", config.T2ParametersApplicable, config.Workflow.ChunkBytes, config.Workflow.ClassificationBytes, config.Workflow.GroupSize)
+	fmt.Printf("CPU: top-terms=%d overlap=%.3f duplicate=%.3f pair-batch=%d max-pairs=%d\n", config.Lexical.TopTerms, config.Lexical.OverlapThreshold, config.Lexical.DuplicateThreshold, config.Lexical.PairBatchSize, config.Lexical.MaxReportedPairs)
+	fmt.Printf("Run directory: %s\n", writer.Directory)
+	setupElapsed := time.Since(setupStart)
+	ctx = metrics.WithRecorder(ctx, recorder)
+	result, workflowError := analysis.RunConfigured(ctx, dataset, client, config.Lexical, config.Workflow, func(id string) { fmt.Println("Running", id) })
+	snapshot := recorder.Snapshot()
+	finalError := writer.Finalize(result, snapshot, workflowError, setupElapsed)
+	duration := snapshot.WorkflowMakespanNS
+	if workflowError != nil {
+		duration = snapshot.TimeToFailureNS
 	}
-	result.Inference = &analysis.InferenceSettings{URL: *baseURL, Model: *modelName, Context: *contextSize, MaxTokens: *maxTokens, Timeout: timeout.String()}
-	directory, err := analysis.Save(*outputPath, result)
-	if err != nil {
-		return err
+	if duration != nil {
+		fmt.Printf("Workflow elapsed: %s; completed=%d registered=%d HTTP attempts=%d accepted=%d\n", time.Duration(*duration), snapshot.Completed, snapshot.Registered, snapshot.HTTPAttempts, snapshot.AcceptedResponses)
 	}
-	fmt.Printf("Completed %d tasks. Outputs: %s\n", len(result.Tasks), directory)
-	return nil
+	if finalError == nil {
+		fmt.Printf("Saved run.json, results.json, report.md in %s\n", writer.Directory)
+	}
+	return finalError
 }

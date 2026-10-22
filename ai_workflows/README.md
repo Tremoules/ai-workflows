@@ -71,12 +71,14 @@ singletons, and empty inputs. All plans and resolved dependencies are saved.
 
 ## Outputs
 
-The [run-record and measurement plan](docs/run-records.md) defines a future
-`run.json` containing complete configuration, environment, outcome, and metrics.
-It is a design document; the current artifacts below contain no timing data.
+The [run-record specification](docs/run-records.md) documents the implemented
+schema, metrics, measurement boundaries, and remaining benchmark work.
 
 Every successful run creates a new `../output/runs/run-*/` directory:
 
+- `run.json`: **schema version 1**, all resolved settings/defaults, input hashes,
+  software/environment/backend observations, task/request timings, usage counters,
+  and independent workflow/persistence outcomes.
 - `report.md`: AI topic summaries plus CPU lexical findings.
 - `results.json`: **schema version 2**, typed task outputs, classification,
   summaries, sparse vectors, bounded pair findings, lexical/inference settings,
@@ -89,9 +91,17 @@ with parsers expecting the earlier format. Existing output folders are preserved
 The execution order is a sequence, not a timed trace. Pair counts cover all pairs,
 while saved scores are bounded by the report limit; no dense matrix is saved.
 
-Failed workflows are not saved by the CLI. In-memory completed task outputs are
-returned to callers on execution failure. A filesystem error during saving can
-leave partially written artifacts. There is no checkpoint/resume mechanism.
+Failed/canceled workflows retain `run.json` with available observations and errors;
+complete domain results/reports are saved only on success. Invalid input/configuration
+preflight does not allocate a run. A filesystem error can leave partial artifacts
+or the initial running record; persistence errors are surfaced. There is no
+checkpoint/resume mechanism. Legacy output folders without manifests are preserved.
+
+Timing includes scheduled CPU work, classification, dynamic graph construction,
+summarization, joins, and final report publication. Setup/metadata and persistence
+are separate. Runs are labelled development with uncontrolled model residency;
+no automatic warm-up or benchmark speedup claim is introduced. Console output
+prints configuration and a compact elapsed/task/request summary.
 
 ## Configuration
 
@@ -150,8 +160,9 @@ actual prompt overhead; reduce them explicitly or increase supported context.
 
 HTTP, invalid classification, empty/incomplete output, and output-limit errors
 stop the run. Ctrl+C propagates through CPU tasks and in-flight HTTP requests.
-No automatic retries, warm-ups, timings, performance claims, or Ollama environment
-changes are introduced. Model loading may still happen naturally on the first call.
+No automatic retries, warm-ups, performance claims, or Ollama environment changes
+are introduced. Timings are recorded; model loading may happen naturally on the
+first call and is not subtracted. Read-only metadata probes run before timing.
 
 ## Organization and documentation
 
@@ -165,7 +176,7 @@ docs/                    Architecture, setup, and strategy guides
 engine/
   go.mod                 Go module definition
   cmd/ai-workflows/       CLI configuration and cancellation
-  internal/              Workflow, analysis, lexical algorithms, Ollama transport
+  internal/              Workflow, analysis, lexical, Ollama, metrics, run records
   tests/internal/        Test suites mirroring production packages
 data/examples/           Synthetic inputs and separate classification key
 output/
@@ -179,6 +190,7 @@ output/
 - [Sequential T2 walkthrough](docs/engine/sequential-t2.md): source coverage,
   classification representation, bounded reductions, and singleton behavior.
 - [Internal packages](engine/internal/README.md): ownership and execution boundaries.
+- [Run records](docs/run-records.md): schema, timing boundaries, and comparison limits.
 - [Testing guide](engine/tests/README.md): mirrored suites, fixtures, and coverage commands.
 - [Lexical algorithm](engine/internal/lexical/README.md): exact v1 rules and limitations.
 - [Mixed-workload contract](docs/mixed-workload.md): CPU/inference dependencies.

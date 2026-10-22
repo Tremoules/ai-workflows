@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ai_workflows/internal/lexical"
+	"ai_workflows/internal/metrics"
 	"ai_workflows/internal/workflow"
 )
 
@@ -97,9 +98,14 @@ func RunWithConfig(ctx context.Context, dataset Dataset, model Generator, config
 // RunConfigured executes either mixed topology sequentially. Both share CPU work,
 // typed results, membership validation, and reports. Only inference aggregation
 // and T2's explicit classification representation/chunk plan differ.
-func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config lexical.Config, workflowConfig WorkflowConfig, onStart func(string)) (Result, error) {
+func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config lexical.Config, workflowConfig WorkflowConfig, onStart func(string)) (result Result, runError error) {
+	// CLI preflight is complete. Include repeated validation, canonicalization,
+	// graph construction, and all scheduled work in the execution interval.
+	recorder := metrics.FromContext(ctx)
+	recorder.Begin()
+	defer func() { recorder.Finish(ctx, runError) }()
 	workflowConfig.Topology = strings.ToUpper(strings.TrimSpace(workflowConfig.Topology))
-	result := Result{SchemaVersion: 2, Topology: workflowConfig.Topology, LexicalConfig: config, WorkflowConfig: workflowConfig}
+	result = Result{SchemaVersion: 2, Topology: workflowConfig.Topology, LexicalConfig: config, WorkflowConfig: workflowConfig}
 	if err := workflowConfig.Validate(); err != nil {
 		return result, err
 	}
@@ -115,6 +121,11 @@ func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config
 	// Canonicalize a copy; callers retain ownership of their dataset ordering.
 	dataset.Documents = append([]Document{}, dataset.Documents...)
 	sort.Slice(dataset.Documents, func(i, j int) bool { return dataset.Documents[i].ID < dataset.Documents[j].ID })
+	topicRoots := make([]string, 0, len(dataset.Topics))
+	for _, topic := range dataset.Topics {
+		topicRoots = append(topicRoots, "combine:"+topic.ID)
+	}
+	recorder.Configure("report", map[string][]string{"topic_summaries": topicRoots})
 	tasks := buildInitialTasks(dataset, model, config, workflowConfig)
 	outputs, err := workflow.Execute(ctx, tasks, func(descriptor workflow.Descriptor) {
 		result.Execution = append(result.Execution, descriptor)

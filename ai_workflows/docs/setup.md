@@ -203,8 +203,12 @@ For the supplied dataset, mixed T1 runs 36 tasks: per-document preparation,
 classification and summaries, CPU corpus/vector/comparison tasks, membership,
 topic summaries/terms, and the complete report. There are 15 model calls when all
 three topics are populated, and all 15 document pairs are compared on the CPU.
-A successful run prints the directory containing `report.md` and schema-v2
-`results.json`. All tasks execute sequentially.
+A successful run prints the directory containing schema-1 `run.json`, `report.md`,
+and schema-v2 `results.json`. The manifest records all resolved configuration,
+environment/backend observations, and task/request wall timings. Failed/canceled
+workflows retain their record without complete domain outputs. These are development
+runs with uncontrolled model residency, not benchmark repetitions; see the
+[run-record guide](run-records.md). All tasks execute sequentially.
 For T2, run `go run ./cmd/ai-workflows -executor sequential -topology T2`; default example settings
 produce 48 tasks, 27 model calls, and the same 15 CPU comparisons. See the
 [T2 guide](engine/sequential-t2.md) for chunk/group/classification settings.

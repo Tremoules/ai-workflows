@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"ai_workflows/internal/metrics"
 )
 
 // Resource describes task requirements for future resource-aware executors.
@@ -125,6 +127,11 @@ func Execute[V any](ctx context.Context, initial []Task[V], onStart func(Descrip
 	if _, err := Order(initial); err != nil {
 		return nil, err
 	}
+	recorder := metrics.FromContext(ctx)
+	for _, task := range initial {
+		d := Describe(task)
+		recorder.Register(d.ID, string(d.Resource), d.DependsOn)
+	}
 	tasks := append([]Task[V]{}, initial...)
 	results := Results[V]{}
 	for len(results) < len(tasks) {
@@ -156,29 +163,42 @@ func Execute[V any](ctx context.Context, initial []Task[V], onStart func(Descrip
 			if err := ctx.Err(); err != nil {
 				return results, err
 			}
-			value, err := task.Run(ctx, inputs)
+			taskContext := metrics.StartTask(ctx, task.ID)
+			// This scope publishes one terminal observation on every exit. Run
+			// timing excludes coordinator expansion, validation, and publication.
+			err := func() (taskError error) {
+				defer func() { metrics.TaskFinished(taskContext, taskError) }()
+				value, err := task.Run(taskContext, inputs)
+				metrics.RunFinished(taskContext)
+				if err != nil {
+					return fmt.Errorf("task %q: %w", task.ID, err)
+				}
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if task.Expand != nil {
+					additions, err := task.Expand(value)
+					if err != nil {
+						return fmt.Errorf("expand task %q: %w", task.ID, err)
+					}
+					candidate := append([]Task[V]{}, tasks[:position+1]...)
+					candidate = append(candidate, additions...)
+					candidate = append(candidate, tasks[position+1:]...)
+					if _, err := Order(candidate); err != nil {
+						return fmt.Errorf("expand task %q: %w", task.ID, err)
+					}
+					for _, addition := range additions {
+						d := Describe(addition)
+						recorder.Register(d.ID, string(d.Resource), d.DependsOn)
+					}
+					tasks = candidate
+				}
+				results[task.ID] = value
+				return nil
+			}()
 			if err != nil {
-				return results, fmt.Errorf("task %q: %w", task.ID, err)
-			}
-			if err := ctx.Err(); err != nil {
 				return results, err
 			}
-			if task.Expand != nil {
-				additions, err := task.Expand(value)
-				if err != nil {
-					return results, fmt.Errorf("expand task %q: %w", task.ID, err)
-				}
-				// Keep the new batch immediately after its producer in definition
-				// order. Children can advance without waiting behind unrelated roots.
-				candidate := append([]Task[V]{}, tasks[:position+1]...)
-				candidate = append(candidate, additions...)
-				candidate = append(candidate, tasks[position+1:]...)
-				if _, err := Order(candidate); err != nil {
-					return results, fmt.Errorf("expand task %q: %w", task.ID, err)
-				}
-				tasks = candidate
-			}
-			results[task.ID] = value
 			break
 		}
 		if !found {

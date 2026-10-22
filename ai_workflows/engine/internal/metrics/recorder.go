@@ -1,0 +1,432 @@
+// Package metrics collects executor-independent wall-clock observations. It knows
+// nothing about document analysis, Ollama transport, or filesystem persistence.
+package metrics
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+type contextKey struct{}
+type taskKey struct{}
+
+// Task records registration, Run boundaries, and coordinator publication. Offsets
+// are relative to workflow start; absent events are null, including pending tasks.
+type Task struct {
+	ID            string   `json:"id"`
+	Resource      string   `json:"resource"`
+	Dependencies  []string `json:"depends_on"`
+	RegisteredNS  int64    `json:"registered_ns"`
+	StartedNS     *int64   `json:"started_ns"`
+	RunFinishedNS *int64   `json:"run_finished_ns"`
+	FinishedNS    *int64   `json:"finished_ns"`
+	RunNS         *int64   `json:"run_ns"`
+	Status        string   `json:"status"`
+	Error         *string  `json:"error"`
+}
+
+// BackendUsage preserves presence, including a reported zero. Durations are
+// nanoseconds reported by the backend, not client/GPU utilization measurements.
+type BackendUsage struct {
+	TotalNS            *int64 `json:"total_duration"`
+	LoadNS             *int64 `json:"load_duration"`
+	PromptTokens       *int64 `json:"prompt_eval_count"`
+	CachedPromptTokens *int64 `json:"prompt_eval_cached_count"`
+	PromptNS           *int64 `json:"prompt_eval_duration"`
+	OutputTokens       *int64 `json:"eval_count"`
+	OutputNS           *int64 `json:"eval_duration"`
+}
+
+// Request distinguishes local rejection, HTTP attempts, and accepted generation
+// responses. A domain task may subsequently reject an accepted classification.
+type Request struct {
+	ID           int          `json:"id"`
+	TaskID       string       `json:"task_id"`
+	StartedNS    int64        `json:"started_ns"`
+	FinishedNS   int64        `json:"finished_ns"`
+	ElapsedNS    int64        `json:"elapsed_ns"`
+	HTTPNS       *int64       `json:"http_elapsed_ns"`
+	Attempted    bool         `json:"http_attempted"`
+	HTTPStatus   *int         `json:"http_status"`
+	Accepted     bool         `json:"accepted"`
+	Error        *string      `json:"error"`
+	PromptSHA256 string       `json:"prompt_sha256"`
+	Usage        BackendUsage `json:"backend_usage"`
+}
+
+// Aggregate supplies an observed sum and its coverage. A null sum means that no
+// response supplied the field, rather than an invented zero-token measurement.
+type Aggregate struct {
+	Sum      *int64 `json:"observed_sum"`
+	Reported int    `json:"reported_requests"`
+	Requests int    `json:"total_requests"`
+}
+
+// Snapshot is an owned, serializable view. Task wall times can overlap in future
+// executors: their sums must never be interpreted as makespan or CPU utilization.
+type Snapshot struct {
+	WorkflowMakespanNS *int64               `json:"workflow_makespan_ns"`
+	TimeToFailureNS    *int64               `json:"time_to_failure_ns"`
+	MilestonesNS       map[string]*int64    `json:"milestones_ns"`
+	WorkflowCanceled   bool                 `json:"workflow_canceled"`
+	FailedTask         *string              `json:"failed_task"`
+	Registered         int                  `json:"registered_tasks"`
+	Completed          int                  `json:"completed_tasks"`
+	Failed             int                  `json:"failed_tasks"`
+	Canceled           int                  `json:"canceled_tasks"`
+	ByResource         map[string]int       `json:"registered_by_resource"`
+	ByFamily           map[string]int       `json:"registered_by_family"`
+	RunNSByResource    map[string]int64     `json:"task_wall_ns_by_resource"`
+	HTTPAttempts       int                  `json:"http_attempts"`
+	AcceptedResponses  int                  `json:"accepted_responses"`
+	LocalRejections    int                  `json:"local_request_rejections"`
+	BackendTotals      map[string]Aggregate `json:"backend_totals"`
+	Tasks              []Task               `json:"tasks"`
+	Requests           []Request            `json:"requests"`
+}
+
+// Recorder owns observation state behind one mutex. Future workers may record
+// concurrently; this does not give them access to the coordinator's result map.
+// A supplied clock makes boundary tests deterministic; nil uses time.Now.
+type Recorder struct {
+	mu                sync.Mutex
+	now               func() time.Time
+	origin            time.Time
+	started           bool
+	finished          bool
+	tasks             []Task
+	indices           map[string]int
+	requests          []Request
+	nextRequest       int
+	makespan, failure *int64
+	terminal          string
+	milestones        map[string][]string
+	canceled          bool
+}
+
+// New creates one run's collector; nil selects the monotonic-capable real clock.
+func New(now func() time.Time) *Recorder {
+	if now == nil {
+		now = time.Now
+	}
+	return &Recorder{now: now, indices: map[string]int{}, tasks: []Task{}, requests: []Request{}}
+}
+
+// WithRecorder attaches optional instrumentation without changing task signatures.
+func WithRecorder(ctx context.Context, recorder *Recorder) context.Context {
+	return context.WithValue(ctx, contextKey{}, recorder)
+}
+
+// FromContext returns nil when instrumentation is absent. Lifecycle hooks support
+// nil receivers so existing API callers need not construct a recorder.
+func FromContext(ctx context.Context) *Recorder {
+	r, _ := ctx.Value(contextKey{}).(*Recorder)
+	return r
+}
+
+// Begin starts before graph construction/validation. A recorder belongs to one run.
+func (r *Recorder) Begin() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.started {
+		r.origin = r.now()
+		r.started = true
+	}
+}
+
+// Configure identifies the terminal task and optional named joins without baking
+// application task names into metrics. The domain supplies expected milestone IDs
+// before execution, so an unregistered/unfinished branch cannot look complete.
+func (r *Recorder) Configure(terminal string, milestones map[string][]string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.terminal = terminal
+	r.milestones = map[string][]string{}
+	for name, ids := range milestones {
+		r.milestones[name] = append([]string{}, ids...)
+	}
+}
+
+func (r *Recorder) offset() int64 { return r.now().Sub(r.origin).Nanoseconds() }
+func number(n int64) *int64       { return &n }
+
+// Register is called only after the entire registration batch passes validation.
+func (r *Recorder) Register(id, resource string, dependencies []string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.indices[id] = len(r.tasks)
+	r.tasks = append(r.tasks, Task{ID: id, Resource: resource, Dependencies: append([]string{}, dependencies...), RegisteredNS: r.offset(), Status: "pending"})
+}
+
+// StartTask sets request correlation on the context passed into Run. Progress
+// printing occurs before this hook, so it is in makespan but outside task Run.
+func StartTask(ctx context.Context, id string) context.Context {
+	r := FromContext(ctx)
+	if r != nil {
+		r.mu.Lock()
+		if index, ok := r.indices[id]; ok {
+			r.tasks[index].StartedNS = number(r.offset())
+			r.tasks[index].Status = "running"
+		}
+		r.mu.Unlock()
+	}
+	return context.WithValue(ctx, taskKey{}, id)
+}
+
+// RunFinished excludes coordinator expansion/validation from the task Run span.
+func RunFinished(ctx context.Context) {
+	r := FromContext(ctx)
+	if r == nil {
+		return
+	}
+	id, _ := ctx.Value(taskKey{}).(string)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if index, ok := r.indices[id]; ok {
+		t := &r.tasks[index]
+		t.RunFinishedNS = number(r.offset())
+		if t.StartedNS != nil {
+			t.RunNS = number(*t.RunFinishedNS - *t.StartedNS)
+		}
+	}
+}
+
+// TaskFinished records successful publication, or failure including an expansion
+// failure after Run returned. Pending tasks remain pending on workflow failure.
+func TaskFinished(ctx context.Context, err error) {
+	r := FromContext(ctx)
+	if r == nil {
+		return
+	}
+	id, _ := ctx.Value(taskKey{}).(string)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if index, ok := r.indices[id]; ok {
+		t := &r.tasks[index]
+		t.FinishedNS = number(r.offset())
+		t.Status = "completed"
+		if err != nil {
+			message := err.Error()
+			t.Error = &message
+			t.Status = "failed"
+			if errors.Is(err, context.Canceled) || (ctx.Err() != nil && errors.Is(err, ctx.Err())) {
+				t.Status = "canceled"
+			}
+		}
+	}
+}
+
+// Finish ends successful makespan at terminal publication, excluding result
+// collection/serialization. Failures use the moment the workflow observes failure.
+func (r *Recorder) Finish(ctx context.Context, err error) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.finished {
+		return
+	}
+	r.finished = true
+	end := r.offset()
+	if err != nil {
+		r.failure = number(end)
+		r.canceled = errors.Is(err, context.Canceled) || (ctx.Err() != nil && errors.Is(err, ctx.Err()))
+		return
+	}
+	if index, ok := r.indices[r.terminal]; ok && r.tasks[index].FinishedNS != nil {
+		end = *r.tasks[index].FinishedNS
+	}
+	r.makespan = number(end)
+}
+
+// RequestObservation is local to a single call, and is published once on return.
+// Its HTTP start clock is measured separately from request encoding/budget checks.
+type RequestObservation struct {
+	recorder         *Recorder
+	request          Request
+	start, httpStart time.Time
+	httpStarted      bool
+}
+
+// BeginRequest allocates a stable ID and attaches the current task correlation.
+func BeginRequest(ctx context.Context, promptSHA256 string) *RequestObservation {
+	r := FromContext(ctx)
+	observation := &RequestObservation{recorder: r}
+	if r == nil {
+		return observation
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.nextRequest++
+	observation.start = r.now()
+	id, _ := ctx.Value(taskKey{}).(string)
+	observation.request = Request{ID: r.nextRequest, TaskID: id, StartedNS: observation.start.Sub(r.origin).Nanoseconds(), PromptSHA256: promptSHA256}
+	return observation
+}
+
+// Attempt marks invocation of the HTTP transport, not proof of server delivery.
+func (o *RequestObservation) Attempt() {
+	if o.recorder == nil {
+		return
+	}
+	o.recorder.mu.Lock()
+	defer o.recorder.mu.Unlock()
+	o.request.Attempted = true
+	o.httpStarted = true
+	o.httpStart = o.recorder.now()
+}
+
+// Response records the observed HTTP status, even when generation later fails.
+func (o *RequestObservation) Response(status int) { o.request.HTTPStatus = &status }
+
+// Usage attaches decoded optional backend values; End takes an owned copy.
+func (o *RequestObservation) Usage(usage BackendUsage) { o.request.Usage = usage }
+
+// End includes HTTP response reading/validation, but not domain validation.
+func (o *RequestObservation) End(err error) {
+	r := o.recorder
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	end := r.now()
+	o.request.FinishedNS = end.Sub(r.origin).Nanoseconds()
+	o.request.ElapsedNS = end.Sub(o.start).Nanoseconds()
+	if o.httpStarted {
+		o.request.HTTPNS = number(end.Sub(o.httpStart).Nanoseconds())
+	}
+	o.request.Accepted = err == nil
+	if err != nil {
+		message := err.Error()
+		o.request.Error = &message
+	}
+	o.request.Usage = copyUsage(o.request.Usage)
+	r.requests = append(r.requests, o.request)
+}
+
+// Snapshot clones mutable collections; published numeric/string pointers are
+// immutable. Aggregates include coverage so missing backend fields stay explicit.
+func (r *Recorder) Snapshot() Snapshot {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := Snapshot{WorkflowMakespanNS: r.makespan, TimeToFailureNS: r.failure, WorkflowCanceled: r.canceled, MilestonesNS: map[string]*int64{},
+		ByResource: map[string]int{}, ByFamily: map[string]int{}, RunNSByResource: map[string]int64{}, BackendTotals: map[string]Aggregate{},
+		Tasks: append([]Task{}, r.tasks...), Requests: append([]Request{}, r.requests...), Registered: len(r.tasks)}
+	for i := range s.Tasks {
+		t := &s.Tasks[i]
+		t.Dependencies = append([]string{}, t.Dependencies...)
+		t.StartedNS = copyPointer(t.StartedNS)
+		t.RunFinishedNS = copyPointer(t.RunFinishedNS)
+		t.FinishedNS = copyPointer(t.FinishedNS)
+		t.RunNS = copyPointer(t.RunNS)
+		t.Error = copyPointer(t.Error)
+		s.ByResource[t.Resource]++
+		family, _, _ := strings.Cut(t.ID, ":")
+		s.ByFamily[family]++
+		if t.RunNS != nil {
+			s.RunNSByResource[t.Resource] += *t.RunNS
+		}
+		switch t.Status {
+		case "completed":
+			s.Completed++
+		case "failed":
+			s.Failed++
+			s.FailedTask = &t.ID
+		case "canceled":
+			s.Canceled++
+			s.FailedTask = &t.ID
+		}
+	}
+	s.WorkflowMakespanNS = copyPointer(s.WorkflowMakespanNS)
+	s.TimeToFailureNS = copyPointer(s.TimeToFailureNS)
+	for i := range s.Requests {
+		request := &s.Requests[i]
+		request.HTTPNS = copyPointer(request.HTTPNS)
+		request.HTTPStatus = copyPointer(request.HTTPStatus)
+		request.Error = copyPointer(request.Error)
+		request.Usage = copyUsage(request.Usage)
+	}
+	sort.Slice(s.Requests, func(i, j int) bool { return s.Requests[i].ID < s.Requests[j].ID })
+	for name, ids := range r.milestones {
+		complete := len(ids) > 0
+		var last int64
+		for _, id := range ids {
+			index, ok := r.indices[id]
+			if !ok || r.tasks[index].Status != "completed" {
+				complete = false
+				break
+			}
+			if *r.tasks[index].FinishedNS > last {
+				last = *r.tasks[index].FinishedNS
+			}
+		}
+		s.MilestonesNS[name] = nil
+		if complete {
+			s.MilestonesNS[name] = number(last)
+		}
+	}
+	fields := map[string]func(BackendUsage) *int64{
+		"total_duration_ns": func(u BackendUsage) *int64 { return u.TotalNS }, "load_duration_ns": func(u BackendUsage) *int64 { return u.LoadNS },
+		"prompt_tokens": func(u BackendUsage) *int64 { return u.PromptTokens }, "cached_prompt_tokens": func(u BackendUsage) *int64 { return u.CachedPromptTokens },
+		"prompt_duration_ns": func(u BackendUsage) *int64 { return u.PromptNS }, "output_tokens": func(u BackendUsage) *int64 { return u.OutputTokens }, "output_duration_ns": func(u BackendUsage) *int64 { return u.OutputNS },
+	}
+	for _, request := range s.Requests {
+		if request.Attempted {
+			s.HTTPAttempts++
+		} else {
+			s.LocalRejections++
+		}
+		if request.Accepted {
+			s.AcceptedResponses++
+		}
+	}
+	for name, field := range fields {
+		a := Aggregate{Requests: len(s.Requests)}
+		var sum int64
+		for _, request := range s.Requests {
+			if value := field(request.Usage); value != nil {
+				a.Reported++
+				sum += *value
+			}
+		}
+		if a.Reported > 0 {
+			a.Sum = number(sum)
+		}
+		s.BackendTotals[name] = a
+	}
+	return s
+}
+
+func copyPointer[T any](value *T) *T {
+	if value == nil {
+		return nil
+	}
+	owned := *value
+	return &owned
+}
+
+func copyUsage(u BackendUsage) BackendUsage {
+	u.TotalNS = copyPointer(u.TotalNS)
+	u.LoadNS = copyPointer(u.LoadNS)
+	u.PromptTokens = copyPointer(u.PromptTokens)
+	u.CachedPromptTokens = copyPointer(u.CachedPromptTokens)
+	u.PromptNS = copyPointer(u.PromptNS)
+	u.OutputTokens = copyPointer(u.OutputTokens)
+	u.OutputNS = copyPointer(u.OutputNS)
+	return u
+}

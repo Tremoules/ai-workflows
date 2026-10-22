@@ -8,6 +8,9 @@ import (
 	"unicode/utf8"
 )
 
+// ChunkingVersion is recorded with every plan and resolved run configuration.
+const ChunkingVersion = "utf8-byte-chunks-v1"
+
 // WorkflowConfig selects the executor independently of the topology. T2 limits are
 // workload parameters and must be identical across its future executor comparisons.
 type WorkflowConfig struct {
@@ -82,7 +85,7 @@ type DocumentPlan struct {
 // last whitespace boundary in the latter half of a window, otherwise a rune edge.
 // This is a deterministic byte/whitespace rule, not sentence or token segmentation.
 func planDocument(ctx context.Context, text string, config WorkflowConfig) (DocumentPlan, error) {
-	plan := DocumentPlan{Chunking: "utf8-byte-chunks-v1", Chunks: []Chunk{}}
+	plan := DocumentPlan{Chunking: ChunkingVersion, Chunks: []Chunk{}}
 	for start := 0; start < len(text); {
 		if err := ctx.Err(); err != nil {
 			return DocumentPlan{}, err

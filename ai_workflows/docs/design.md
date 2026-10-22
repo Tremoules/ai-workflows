@@ -69,7 +69,8 @@ walkthroughs describe actual source and behavior; the [engine overview](engine.m
 | Concurrent FIFO ready queue | Planned policy; absent from the sequential engine. |
 | Critical-path priority | Planned; cost estimates and priority scheduling absent. |
 | Application model-call concurrency controls | Planned; current task resource labels do not enforce concurrency. |
-| Synthetic workloads, timing, warm-ups, repeated benchmark runner | Planned; not implemented. |
+| Sequential task/request timings and run manifests | Implemented; see [run records](run-records.md). |
+| Synthetic workloads, controlled warm-ups, repeated benchmark runner | Planned; not implemented. |
 | Multiple-model experiments | Required model pilot, targeting three retained models. |
 
 The current baseline executes at most one task at a time. Its stable topological
@@ -246,7 +247,9 @@ is finalized.
 
 ## Measurements and controls
 
-None of this instrumentation exists yet. The
+Sequential run/task/request wall timings and usage records are implemented in the
+[run-record layer](run-records.md). Parallel readiness/dispatch/admission observations,
+profiling, and the campaign/statistical tooling remain future work. The
 [proposal, lines 46–48](../../project_proposal/main.tex#L46) supplies the starting
 methodology:
 

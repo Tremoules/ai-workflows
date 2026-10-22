@@ -14,6 +14,14 @@ import (
 // Version identifies tokenization/weighting rules in saved run artifacts.
 const Version = "english-tfidf-v1"
 
+// NormalizationVersion identifies source-only normalization, independent of the
+// lexical tokenizer. Fingerprinting may reuse it without computing CPU features.
+const NormalizationVersion = "bom-crlf-trim-v1"
+
+func NormalizeText(text string) string {
+	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n"), "\r", "\n"))
+}
+
 // Features preserves model-readable text separately from filtered lexical counts.
 type Features struct {
 	Text   string         `json:"text"`
@@ -54,7 +62,7 @@ var stopWords = func() map[string]bool {
 // numbers, lowercases, drops tokens shorter than two runes, and filters stop words.
 // The normalized Text retains case and punctuation for inference.
 func Prepare(ctx context.Context, text string) (Features, error) {
-	text = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n"), "\r", "\n"))
+	text = NormalizeText(text)
 	result := Features{Text: text, Counts: map[string]int{}}
 	// Scan rather than materializing every token, checking cancellation regularly.
 	var token strings.Builder

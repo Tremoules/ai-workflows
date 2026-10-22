@@ -63,3 +63,8 @@ check the supplied context; no goroutines or shared mutable result maps are used
 
 See [lexical tests](../../tests/internal/lexical/lexical_test.go) for numerical fixtures, Unicode/stop-word behavior, empty
 vectors, pair coverage, deterministic top-K, invalid configuration, and cancellation.
+
+`NormalizeText` exposes the existing BOM/line-ending/edge-whitespace rule with its
+own `NormalizationVersion`. Run identity reuses it for source hashes without doing
+tokenization or TF-IDF outside the scheduled CPU work. This does not change the
+lexical algorithm or feature-preparation workload.

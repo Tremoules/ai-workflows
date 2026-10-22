@@ -1,0 +1,162 @@
+package main_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"ai_workflows/internal/analysis"
+	"ai_workflows/internal/runrecord"
+)
+
+// Run the real CLI against a controlled HTTP backend. This checks the complete
+// wiring: resolved defaults/overrides, one run directory, request correlation,
+// domain-vs-transport failures, and the three-file success contract.
+func TestCLIRecords(t *testing.T) {
+	module, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A subprocess build is invisible to Go's test-result cache. Read the CLI
+	// sources here so changes to main invalidate this integration test as well.
+	cliDirectory := filepath.Join(module, "cmd", "ai-workflows")
+	entries, err := os.ReadDir(cliDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".go") {
+			if _, err := os.ReadFile(filepath.Join(cliDirectory, entry.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	suffix := ""
+	if runtime.GOOS == "windows" {
+		suffix = ".exe"
+	}
+	binary := filepath.Join(t.TempDir(), "ai-workflows"+suffix)
+	goTool := filepath.Join(runtime.GOROOT(), "bin", "go"+suffix)
+	build := exec.Command(goTool, "build", "-o", binary, "./cmd/ai-workflows")
+	build.Dir = module
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build CLI: %v\n%s", err, output)
+	}
+	for _, mode := range []string{"T1", "T2", "http-failure", "invalid-classification", "local-budget"} {
+		t.Run(mode, func(t *testing.T) {
+			input := t.TempDir()
+			output := t.TempDir()
+			if err := os.Mkdir(filepath.Join(input, "documents"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(input, "topics.json"), []byte(`{"topics":[{"id":"x","name":"Energy","description":"Renewables"}]}`), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(input, "documents", "a.txt"), []byte(strings.Repeat("Solar panels supply electricity. ", 12)), 0644); err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "GET" {
+					switch r.URL.Path {
+					case "/api/version":
+						_, _ = w.Write([]byte(`{"version":"fake-version"}`))
+					case "/api/tags":
+						_, _ = w.Write([]byte(`{"models":[{"name":"fake:latest","digest":"fake-digest"}]}`))
+					case "/api/ps":
+						_, _ = w.Write([]byte(`{"models":[]}`))
+					default:
+						w.WriteHeader(404)
+					}
+					return
+				}
+				if mode == "http-failure" {
+					w.WriteHeader(503)
+					_, _ = w.Write([]byte("unavailable"))
+					return
+				}
+				var request struct {
+					Format json.RawMessage `json:"format"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+					t.Error(err)
+					w.WriteHeader(400)
+					return
+				}
+				answer := "Complete summary."
+				if len(request.Format) > 0 {
+					answer = `{"document_id":"a","topic_id":"x"}`
+					if mode == "invalid-classification" {
+						answer = `{"document_id":"a","topic_id":"wrong"}`
+					}
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"response": answer, "done": true, "total_duration": 100, "load_duration": 0, "prompt_eval_count": 20, "eval_count": 4})
+			}))
+			defer server.Close()
+			topology := "T1"
+			if mode == "T2" {
+				topology = "T2"
+			}
+			args := []string{"-executor", "sequential", "-topology", topology, "-dataset", input, "-output", output, "-ollama-url", server.URL, "-model", "fake", "-chunk-bytes", "80", "-classification-bytes", "64", "-top-terms", "7"}
+			if mode == "local-budget" {
+				args = append(args, "-context", "1024", "-max-tokens", "128")
+			}
+			command := exec.Command(binary, args...)
+			command.Dir = module
+			console, runError := command.CombinedOutput()
+			success := mode == "T1" || mode == "T2"
+			if (runError == nil) != success {
+				t.Fatalf("CLI status %v\n%s", runError, console)
+			}
+			folders, err := filepath.Glob(filepath.Join(output, "run-*"))
+			if err != nil || len(folders) != 1 {
+				t.Fatalf("run directories: %v %v", folders, err)
+			}
+			data, err := os.ReadFile(filepath.Join(folders[0], "run.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var record runrecord.Manifest
+			if err := analysis.DecodeJSON(data, &record); err != nil {
+				t.Fatal(err)
+			}
+			if record.Config.Workflow.Topology != topology || record.Config.Workflow.Executor != "sequential" || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
+				t.Fatal("CLI snapshot lost defaults, overrides, or metadata")
+			}
+			if record.Metrics.ArtifactSaveNS != nil && !success {
+				t.Fatal("failed CLI saved domain artifacts")
+			}
+			if success {
+				if record.Outcome.Workflow != "success" || record.Outcome.Persistence != "complete" || record.Metrics.Completed != record.Metrics.Registered || record.Metrics.AcceptedResponses != record.Metrics.HTTPAttempts || record.Metrics.WorkflowMakespanNS == nil {
+					t.Fatal("successful run incomplete")
+				}
+				if _, err := os.Stat(filepath.Join(folders[0], "report.md")); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if record.Outcome.Workflow != "failed" || record.Metrics.TimeToFailureNS == nil || record.Metrics.WorkflowMakespanNS != nil {
+					t.Fatal("failure treated as successful timing")
+				}
+				if _, err := os.Stat(filepath.Join(folders[0], "results.json")); !os.IsNotExist(err) {
+					t.Fatal("failed CLI published domain results")
+				}
+			}
+			if mode == "invalid-classification" && record.Metrics.AcceptedResponses != 1 {
+				t.Fatal("domain rejection erased successful transport response")
+			}
+			if mode == "local-budget" && (record.Metrics.HTTPAttempts != 0 || record.Metrics.LocalRejections != 1) {
+				t.Fatal("local rejection counted as HTTP attempt")
+			}
+			for _, request := range record.Metrics.Requests {
+				if request.TaskID == "" {
+					t.Fatal("request has no task correlation")
+				}
+			}
+		})
+	}
+}

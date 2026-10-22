@@ -117,12 +117,15 @@ configuration, resolved dependency/resource descriptors, and execution order.
 These descriptors are not a timed trace. Saving can leave partial artifacts if
 filesystem writes fail; it does not overwrite previous runs.
 
-The [run-record plan](run-records.md) proposes a separate `run.json` for complete
-configuration, environment, outcome, and metrics. It defines timing boundaries and
-failure persistence; this manifest and instrumentation are not implemented yet.
+The implemented [run record](run-records.md) saves a separate schema-1 `run.json`
+with configuration, identity, metadata, and task/request observations. Failed or
+canceled workflows retain this record without a complete domain report. Read-only
+metadata probes, initial/final record writes, and domain saving are outside primary
+timing. A thread-safe collector prepares the same hooks for future executors;
+parallel dispatch/admission metrics remain future work.
 
 Tests use deterministic CPU fixtures, fake inference, and local HTTP servers.
-All suites live in the mirrored [tests/internal tree](../engine/tests/README.md), separate
+All suites live in the mirrored [tests tree](../engine/tests/README.md), separate
 from production packages, and exercise their public interfaces.
 Shared checks cover invalid graphs, dependency isolation, runtime registration,
 cancellation, and result ownership. Domain/executor-specific checks and numerical

@@ -6,6 +6,9 @@ part of the same Go module, with no separate `go.mod` or custom test runner.
 
 ```text
 tests/
+  cmd/
+    ai-workflows/
+      cli_test.go          Real CLI lifecycle with a fake HTTP backend
   internal/
     analysis/
       run_test.go          T1 workflow, routing, artifacts, datasets, fake model
@@ -15,6 +18,11 @@ tests/
       lexical_test.go      Tokenization, TF-IDF, cosine, pair coverage, cancellation
     ollama/
       client_test.go       HTTP contract, response failures, cancellation, budgets
+      observations_test.go Request correlation, optional usage, metadata probes
+    metrics/
+      recorder_test.go     Timing boundaries, milestones, concurrent snapshots
+    runrecord/
+      record_test.go       Snapshot agreement, identity, failure/save lifecycle
     workflow/
       sequential_test.go   Dependencies, expansion, isolation, failure, cancellation
 ```
@@ -63,6 +71,20 @@ Tests use deterministic fake generators, `t.TempDir()` for generated files, and
 loopback HTTP servers. They need Go and local loopback access; no running Ollama,
 model download, GPU, or internet connection is required. No test measures model
 quality or benchmark speedup.
+
+The CLI integration suite builds a temporary executable using the active Go
+installation. It exercises both topologies, HTTP/domain failures, and local budget
+rejection, with all output in temporary directories. Collector tests use a
+controllable clock; durations are checked by event boundaries rather than sleeps.
+On hosts with a suitable C compiler/race runtime, also run:
+
+```sh
+go test -race ./tests/...
+```
+
+Concurrency checks cover the collector, preparing it for parallel executors;
+the workflow executors themselves remain sequential. The schema-1 manifest's
+replacement and persistence-failure tests run on the native host filesystem.
 
 The repository fixture stays in
 [examples/document-analysis](../../data/examples/document-analysis/README.md), where it

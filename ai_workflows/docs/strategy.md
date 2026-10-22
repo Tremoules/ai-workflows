@@ -496,8 +496,9 @@ Also record CPU-task execution/CPU profiles, inference-task occupation, admissio
 waiting, graph sizes, comparison counts, and report quality. Profiling can perturb
 timings; use diagnostic runs separately from the primary timed repetitions.
 
-Primary execution timing starts after source loading and preflight validation,
-immediately before initial task construction/registration and graph validation.
+Primary execution timing starts after source loading and CLI preflight validation,
+at configured workflow entry, including repeated validation/canonicalization and
+initial task construction/registration and graph validation.
 Scheduled CPU preparation and T2 chunk planning remain inside this interval.
 It ends when the complete report task finishes.
 Include CPU feature/statistics/vector/comparison tasks, classification, incremental
@@ -513,9 +514,11 @@ Use equivalent boundaries and task functions across strategies. Exclude model
 loading through explicit warm-up/residency handling when measurement begins;
 no warm-up feature is needed merely to continue functional development.
 
-The [run-record plan](run-records.md) specifies a proposed separate manifest,
-resolved configuration, timing boundaries, missing-data rules, and failure records.
-This is a design contract; instrumentation and the comparison harness remain future work.
+The implemented [run-record layer](run-records.md) saves a separate manifest with
+resolved configuration, wall timings, backend usage, missing-data rules, and failure
+records. Sequential timing starts at configured workflow entry, including repeated
+validation before graph construction. Parallel scheduling/admission observations
+and the controlled comparison harness remain future work.
 
 Hold inputs, routing rules, prompts, aggregation order, seeds, context/output limits,
 model digest, backend settings, CPU budget, and other relevant controls fixed

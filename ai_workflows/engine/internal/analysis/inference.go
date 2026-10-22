@@ -9,6 +9,10 @@ import (
 	"ai_workflows/internal/workflow"
 )
 
+// PromptVersion identifies domain instructions and classification schema rules.
+// Increment it whenever prompt semantics or schema generation changes.
+const PromptVersion = "mixed-document-analysis-v1"
+
 // generate is the shared prompt boundary. Source objects retain explicit IDs and
 // JSON boundaries; JSON is used for inference, never for local task communication.
 func generate(ctx context.Context, model Generator, instruction string, source any, schema json.RawMessage) (string, error) {

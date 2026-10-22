@@ -29,7 +29,7 @@ These values define the workload, not the scheduler. T2 limits are ignored by T1
 work construction, but must still be valid configuration. They are development
 settings pending resource/quality pilots, not final experimental parameters.
 
-[RunConfigured](../../engine/internal/analysis/run.go#L100) selects the topology, canonicalizes document order, executes it, and collects
+[RunConfigured](../../engine/internal/analysis/run.go#L101) selects the topology, canonicalizes document order, executes it, and collects
 the same typed final result/report fields. `workflow_config` records the executor, topology
 and byte/group parameters in the schema-v2 artifact. This is an additive artifact
 field; chunk plans and intermediate summaries are also preserved in task outputs.
@@ -37,7 +37,7 @@ field; chunk plans and intermediate summaries are also preserved in task outputs
 ## Preparation and source coverage
 
 T2's CPU preparation task computes the same full-source lexical features as T1,
-then calls [planDocument](../../engine/internal/analysis/planning.go#L84). The plan stores chunking version, every chunk's 1-based index,
+then calls [planDocument](../../engine/internal/analysis/planning.go#L87). The plan stores chunking version, every chunk's 1-based index,
 exact byte range, source text, and the classification representation/provenance.
 Preparation happens inside the scheduled CPU task, not eagerly during loading.
 
@@ -53,7 +53,7 @@ The final document root transitively depends on all its chunks.
 
 ## Bounded per-document classification
 
-[classificationSource](../../engine/internal/analysis/planning.go#L115) uses the full prepared document if it fits `classification-bytes`.
+[classificationSource](../../engine/internal/analysis/planning.go#L118) uses the full prepared document if it fits `classification-bytes`.
 Otherwise it selects UTF-8-safe head, middle, and tail windows, joins them with
 explicit `[...]` omission markers, and records method `head-middle-tail-v1`,
 original byte count, and selected ranges. The complete representation including
@@ -150,7 +150,9 @@ changes can still change per-topic term grouping and must be recorded.
 The complete report joins final topic summaries and lexical findings. The same
 report/saving code and schema-v2 typed result are reused. `execution_order` records
 all resolved dependencies/resources; preparation outputs include full plans, and
-intermediate task outputs retain each group summary. No timing data is collected.
+intermediate task outputs retain each group summary. A separate schema-1
+[run record](../run-records.md) captures the full configuration, identity, timings,
+backend usage, and outcome using the same hooks as T1. Failures retain their record.
 
 For the six supplied documents with defaults, each source fits two chunks. With
 three populated topics of two documents each, this gives 48 tasks, 27 model calls,

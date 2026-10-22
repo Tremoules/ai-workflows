@@ -26,8 +26,8 @@ references are implemented; parallel schedulers and experiments remain future wo
   showing both topologies, classification pipelining, and local aggregation joins.
 - [Mixed CPU/inference workload](ai_workflows/docs/mixed-workload.md): implemented
   lexical analysis, useful report fields, task resources, and CPU/inference overlap.
-- [Run-record plan](ai_workflows/docs/run-records.md): proposed configuration and
-  metrics artifact, timing boundaries, and comparison rules; not implemented yet.
+- [Run records](ai_workflows/docs/run-records.md): configuration and metrics
+  artifacts, timing boundaries, failure persistence, and comparison rules.
 - [Example dataset](ai_workflows/data/examples/document-analysis/README.md): six
   synthetic documents across three topics, with a separate classification key.
 

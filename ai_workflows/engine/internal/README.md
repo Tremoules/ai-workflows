@@ -58,9 +58,11 @@ T2 uses deterministic byte chunks, explicitly recorded classification excerpts,
 and fixed-fan-in document/topic trees; singleton joins use Go pass-throughs. See
 [sequential T2](../../docs/engine/sequential-t2.md) for details.
 
-The CLI saves only successful results. `results.json` is schema version 2 and
+The CLI saves domain results only on success. `results.json` is schema version 2 and
 includes typed outputs, settings, and resolved execution descriptors. Descriptors
 record dependency/resource state at execution, without timestamps or benchmarks.
+Separate schema-1 `run.json` records configuration, identity, task/request timings,
+and outcomes, including failed/canceled workflows.
 The legacy string-valued artifact format is not preserved.
 
 ## ollama
@@ -72,6 +74,15 @@ malformed responses, incomplete/empty output, output-limit termination, and
 conservatively oversized prompts. It never silently shortens source inputs.
 The byte guard is not an exact tokenizer; context budgeting remains a documented
 limit. The client does not control GPU kernels or change server parallelism.
+
+## metrics and runrecord
+
+[metrics](metrics/README.md) owns thread-safe, executor-independent wall observations,
+task/request context correlation, and snapshots. [runrecord](runrecord/README.md)
+owns the resolved configuration, identity, best-effort metadata, and manifest/file
+lifecycle. Tasks and workers never write run files or mutate the recorder's maps.
+The domain supplies terminal/milestone IDs; the generic collector has no document
+or topology naming rules. See the [run-record specification](../../docs/run-records.md).
 
 ## Validation
 
