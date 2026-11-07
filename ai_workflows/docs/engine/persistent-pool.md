@@ -2,7 +2,7 @@
 
 Implemented 2026-11-07. This is `-executor masterWorker`, the persistent-pool
 strategy, using the same domain task graph and task bodies as sequential execution.
-Both topologies are supported. Fixed fork-join and MapReduce remain future work. [Critical-path selection](critical-path.md) is implemented as an alternative pool policy.
+Both topologies are supported. [Fixed fork-join](fixed-fork-join.md) now supports FIFO; MapReduce remains future work. [Critical-path selection](critical-path.md) is implemented as an alternative pool policy.
 
 ## Run
 
@@ -162,3 +162,18 @@ No model or GPU is required for these correctness checks.
 ## Critical-path alternative
 
 Use -policy criticalPath with an explicit -cost-profile. [The policy guide](critical-path.md) covers ranks and future-route forecasts. Worker/admission limits, Run closures, expansion and shutdown are shared. FIFO remains the default; its queue semantics above are unchanged.
+
+## Shared worker runner and timing boundary update
+
+The pool and [fixed fork-join](fixed-fork-join.md) now share
+[startWorkers and selectReady](../../engine/internal/workflow/worker.go).
+The pool still creates one persistent worker region and chooses globally eligible
+work; fork-join fixes ownership and creates/joins four structural regions.
+FIFO and criticalPath selection remain shared, with fork-join initially exposing
+only FIFO. Lexical/model work and graph expansion are unchanged.
+
+Successful concurrent makespan now ends after all workers are joined, using
+`metrics.workers_joined_ns` and `config.fixed.timing_boundary=workflow-joined-v2`.
+It still excludes later domain result collection and persistence. Older pool
+records ended at report publication; their missing timing marker identifies the
+previous boundary. Task Run and publication spans retain their existing meanings.

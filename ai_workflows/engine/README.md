@@ -42,3 +42,14 @@ program flow, every package, and both sequential topology implementations,
 the [setup guide](../docs/setup.md) for platform installation,
 the [internal package guide](internal/README.md) for implementation boundaries,
 and the [testing guide](tests/README.md) for fixtures and coverage commands.
+
+## Concurrent executors
+
+```sh
+go run ./cmd/ai-workflows -executor masterWorker -topology T1 -workers 4 -inference-limit 2
+go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2
+```
+
+Both topologies work with either executor. The [persistent pool](../docs/engine/persistent-pool.md)
+supports FIFO and criticalPath; [fixed fork-join](../docs/engine/fixed-fork-join.md)
+currently supports FIFO with frozen branch lanes and explicit region joins.

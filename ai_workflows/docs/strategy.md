@@ -1,12 +1,12 @@
 # Agreed experimental strategy
 
-Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports T1/T2 using the same domain and CPU methods, FIFO admission-aware dispatch, worker/inference bounds, and joined shutdown. Remaining planned features below are not implied implemented.
+Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports FIFO and criticalPath on T1/T2. [Fixed fork-join](engine/fixed-fork-join.md) supports FIFO on both topologies, with frozen branch lanes and four explicit region joins. Domain/CPU/model methods, worker running, policy selection and recording are shared. MapReduce, fork-join criticalPath and benchmark campaigns remain future work.
 
 Agreed on 2026-10-20; scope revised on 2026-10-22 for the approximately six-week
 delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
-Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool is implemented with FIFO admission-aware dispatch; remaining
-executors, benchmark infrastructure are future work. See [engine.md](engine.md)
+Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool and FIFO fixed fork-join are implemented; MapReduce and
+benchmark infrastructure are future work. See [engine.md](engine.md)
 for shared architecture, [sequential T1](engine/sequential-t1.md) for current
 behavior, and [design.md](design.md) for background and the relationship
 to the submitted proposal and Gustavo's feedback.
@@ -321,8 +321,8 @@ distinguishing them from its 16 logical processors. Confirm hardware when runnin
 | Application inference limit `c` | Explicit configurable bound on outstanding model requests. |
 | Ollama parallelism `q` | Explicit recorded backend configuration, independent of `p` and `c`. |
 
-Expose worker and inference settings through future configuration; these are not
-current CLI flags. The CPU-relative worker grid does not represent GPU capacity.
+Worker and application inference settings are exposed through `-workers` and
+`-inference-limit`. Backend parallelism remains independently configured. The CPU-relative worker grid does not represent GPU capacity.
 At most `min(p, c)` synchronous model calls may be outstanding. Go-only tasks do
 not acquire inference permits.
 
@@ -585,3 +585,20 @@ format has been replaced and is not a fair timing reference for mixed T1.
 ## Critical-path implementation status
 
 [Critical-path selection](engine/critical-path.md) is implemented for the pool on T1/T2. Frozen family estimates are mandatory; the supplied development profile is unmeasured. Conservative route/chunk continuations refine on structural/routing outputs and disappear once the full graph is registered. Rank history is recorded. Pilot calibration and controlled performance evaluation remain future work.
+
+## Fixed fork-join implementation decisions
+
+The first [fixed variant](engine/fixed-fork-join.md) is FIFO with four joined
+regions: document processing; source analysis/membership; topic work; report
+assembly. Canonical document and configured topic indices map branches round-robin
+to fixed lanes; pair batches map round-robin and joins use lane 1. There is no
+migration or global classification-to-summary barrier. T2 descendants retain
+their document/topic lane, so sibling groups within one branch are serialized.
+This flat variant does not recursively fork subgroups. Extra region barriers
+delay CPU/topic work relative to the pool; record those effects as structure,
+not logical-DAG changes or FIFO-policy effects. The guide freezes exact mapping,
+scope, barriers and record identity. CriticalPath on fork-join is still pending.
+
+Concurrent makespan now includes all worker joins and is versioned as
+`workflow-joined-v2`. Older pool records stopped at report publication. Match
+measurement boundaries when comparing runs.

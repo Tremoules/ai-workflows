@@ -30,3 +30,17 @@ Named milestones stay null until every expected task successfully completes.
 
 See the [run-record specification](../../../docs/run-records.md) and
 [collector tests](../../tests/internal/metrics/recorder_test.go).
+
+## Scheduler observations
+
+Concurrent workers use `StartWorkerTask`; coordinators emit `Ready`, `Dispatch`
+and `Capacity` events. Fixed fork-join additionally uses `Placement` and
+`RegionStart` / `RegionEnd`. Region end is recorded after every worker has
+stopped; placements and region spans are independent of logical dependency edges.
+Region/partition/worker IDs are one-based and snapshots deep-copy their pointers.
+
+After a successful concurrent executor returns, `Joined` captures the end of
+worker shutdown before domain result collection. `Finish` uses that offset for
+makespan when present, otherwise the configured terminal task publication.
+Failure timing includes executor cleanup. Sequential does not emit `Joined`.
+The run-record fixed configuration versions these timing boundaries.

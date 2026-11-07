@@ -14,6 +14,9 @@ tests/
       run_test.go          T1 workflow, routing, artifacts, datasets, fake model
       t2_test.go           Chunk plans, local joins, deeper reductions, T1 parity
       executor_test.go     Unavailable/unknown executors fail before execution
+      pool_test.go         Pool parity and reusable deterministic model fixture
+      priority_test.go     Frozen profiles, future costs, critical-path parity
+      forkjoin_test.go     Fixed fork-join T1/T2 parity and regional ownership
     lexical/
       lexical_test.go      Tokenization, TF-IDF, cosine, pair coverage, cancellation
     ollama/
@@ -25,6 +28,9 @@ tests/
       record_test.go       Snapshot agreement, identity, failure/save lifecycle
     workflow/
       sequential_test.go   Dependencies, expansion, isolation, failure, cancellation
+      pool_test.go         Worker/admission bounds and cancellation shutdown
+      priority_test.go     Upward ranks, FIFO ties and priority dispatch
+      forkjoin_test.go     Pipeline, fixed lanes, explicit joins, invalid plans
 ```
 
 Each suite imports the corresponding `ai_workflows/internal/...` package and
@@ -82,8 +88,8 @@ On hosts with a suitable C compiler/race runtime, also run:
 go test -race ./tests/...
 ```
 
-Concurrency checks cover the collector, preparing it for parallel executors;
-the workflow executors themselves remain sequential. The schema-1 manifest's
+Concurrency checks cover the collector, persistent pool and fixed fork-join,
+including publication safety, bounded inference and joined shutdown. The schema-1 manifest's
 replacement and persistence-failure tests run on the native host filesystem.
 
 The repository fixture stays in
@@ -105,3 +111,12 @@ Pool tests use channel handshakes for concurrency/admission bounds, CPU progress
 ## Critical-path tests
 
 Policy tests verify upward ranks, asymmetric ordering, FIFO ties, future tails, missing estimates, rank snapshot ownership and admission bounds under both policies. Both topologies have task-output parity and fake-backend CLI tests, including profile identity and transition to the complete graph.
+
+## Fixed fork-join
+
+The new workflow suite proves document-pipeline progress, fixed lane ownership,
+joined region boundaries, cancellation cleanup and invalid placement/expansion
+rejection. Shared admission tests include forkJoin. Domain parity covers both
+topologies at 1, 2, 4 and 8 workers, including multi-level/empty/singleton groups.
+CLI tests inspect both topology manifests; collector tests cover region snapshot
+ownership and success timing after worker joins. No live model is used.

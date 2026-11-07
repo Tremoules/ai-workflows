@@ -95,7 +95,7 @@ func RunWithConfig(ctx context.Context, dataset Dataset, model Generator, config
 	return RunConfigured(ctx, dataset, model, config, DefaultWorkflowConfig(), onStart)
 }
 
-// RunConfigured selects sequential or pooled execution. Both topologies share CPU work,
+// RunConfigured selects sequential, pooled or fixed fork-join execution. Both topologies share CPU work,
 // typed results, membership validation, and reports. Only inference aggregation
 // and T2's explicit classification representation/chunk plan differ.
 func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config lexical.Config, workflowConfig WorkflowConfig, onStart func(string)) (result Result, runError error) {
@@ -141,8 +141,13 @@ func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config
 			policy.FutureTails = priorityForecast(dataset, workflowConfig)
 		}
 		outputs, err = workflow.ExecutePoolWithPolicy(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, policy, onDispatch)
+	} else if workflowConfig.Executor == "forkJoin" {
+		outputs, err = workflow.ExecuteForkJoin(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, fixedForkPlan(dataset, workflowConfig.Workers), onDispatch)
 	} else {
 		outputs, err = workflow.Execute(ctx, tasks, onDispatch)
+	}
+	if err == nil && workflowConfig.Executor != "sequential" {
+		recorder.Joined()
 	}
 	result.Tasks = outputs
 	if membership, ok := outputs["membership"]; ok {

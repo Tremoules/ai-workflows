@@ -304,3 +304,15 @@ separate controls. Installation references: [Go](https://go.dev/doc/install),
 From the engine directory: `go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -inference-limit 2`. Substitute T1 for direct aggregation. See the [pool guide](engine/persistent-pool.md).
 
 For critical-path selection, add -policy criticalPath and -cost-profile ../data/costs/development.json. The supplied costs are unmeasured development estimates; see the [policy guide](engine/critical-path.md).
+
+## Fixed fork-join
+
+From the engine directory:
+
+```sh
+go run ./cmd/ai-workflows -executor forkJoin -topology T1 -workers 4 -inference-limit 2
+go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2
+```
+
+FIFO is supported initially. See the [fork-join guide](engine/fixed-fork-join.md)
+for fixed partitions, extra region barriers, resource limits and observations.

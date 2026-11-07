@@ -1,9 +1,9 @@
 # Run records and measurements
 
-Implemented for sequential and persistent-pool T1 and T2, reviewed 2026-10-22. The same recording hooks
+Implemented for sequential, persistent-pool and fixed fork-join T1/T2, reviewed 2026-11-07. The same recording hooks
 are designed for future parallel executors. This guide supersedes the original
-run-record design draft; benchmark campaigns and parallel scheduling metrics
-remain future work.
+run-record design draft; benchmark campaigns and hardware utilization
+remain future work. Scheduler observations are implemented.
 
 ## Files and lifecycle
 
@@ -82,7 +82,7 @@ instrumentation/progress mode, and residency protocol. Unsent model options are
 labelled backend defaults with unknown effective values.
 
 `workers=1` describes the sequential executor. Scheduler policy and application
-inference admission limit are null for sequential, and populated for masterWorker. Declared/observed server
+inference admission limit are null for sequential, and populated for masterWorker and forkJoin. Declared/observed server
 parallelism and server settings are null/unavailable, not inferred from client
 environment variables. No placeholder parallel or benchmark flags are added.
 
@@ -132,14 +132,14 @@ the run. Persisted duration/offset fields use integer nanoseconds. The nested
 | Metric | Boundary |
 | --- | --- |
 | `setup_ns` | CLI setup, loading/preflight, fingerprinting, metadata, initial manifest writing, and configuration printing before invocation |
-| `workflow_makespan_ns` | Entry to configured workflow execution after CLI preflight, including repeated validation/canonicalization, graph construction/validation, all scheduled work and routing, through final report publication |
+| `workflow_makespan_ns` | Entry to configured workflow execution after CLI preflight, including repeated validation/canonicalization, graph construction/validation, all scheduled work and routing, through final report publication for sequential; through worker joins for concurrent executors |
 | `time_to_failure_ns` | Same execution start through observed failure/cancellation; successful makespan stays null |
 | `topic_summaries_ready_ns` | Secondary time until all expected topic roots complete, including empty-topic roots; null if unfinished/unregistered |
 | `artifact_save_ns` | Successful-workflow domain artifact save attempt, including serialization/writing; null when not attempted; excludes final manifest writing |
 
 Scheduled CPU preparation, lexical analysis, and T2 chunk planning are inside
 makespan. Source loading/metadata and artifact persistence are outside it. The
-terminal report event excludes result collection after report completion. Progress
+terminal/join event excludes domain result collection after executor completion. Progress
 logging is consistently `per-task-stdout`; it contributes to makespan, not task Run
 spans. Timing around `go run` also measures build/tool overhead and is not this
 metric; use a prebuilt binary in future campaigns.
@@ -172,8 +172,8 @@ remain separate. No exact queue time is inferred by subtracting those values.
 
 `task_wall_ns_by_resource` is summed task wall time, not process CPU time.
 Parallel spans can overlap and their sum can exceed makespan. HTTP occupation
-is not GPU utilization. CPU/GPU utilization, profiling, readiness/dispatch/admission
-events, and worker efficiency remain separate future instrumentation.
+is not GPU utilization. Readiness/dispatch/admission events are recorded for concurrent executors.
+CPU/GPU utilization, profiling and derived worker efficiency remain future work.
 
 ## Package boundaries and extension
 
@@ -215,7 +215,7 @@ identity, configuration agreement, missing/zero usage, read-only metadata, parti
 persistence, cancellation/failure records, and end-to-end T1/T2 CLI runs against
 a fake backend. See the [testing guide](../engine/tests/README.md).
 
-Critical-path scheduling, physical-core/backend-GPU discovery,
+Physical-core/backend-GPU discovery,
 controlled residency, purpose/experiment/repetition flags, comparison export,
 repetition harness, and optional CPU/GPU profiling remain future work. Existing
 output folders without `run.json` are preserved as legacy artifacts.
@@ -227,3 +227,22 @@ The [pool guide](engine/persistent-pool.md) defines implemented ready/dispatch/w
 ## Critical-path audit
 
 The [critical-path guide](engine/critical-path.md) specifies workflow_config.policy/cost_profile and metrics.rank_updates. Profile values/path/SHA-256 are frozen before execution; rank maps and hypothetical tails are recorded after initial registration and subsequent nonterminal completions. FIFO history is empty. Ranking/audit overhead is included in makespan, not task Run time. Development example estimates are not pilot calibration.
+
+## Fixed fork-join and joined timing
+
+The [fork-join guide](engine/fixed-fork-join.md) defines four nonoverlapping
+`metrics.regions` events (ID/name, workers, start/end, status/error) and per-task
+`region_id` / `partition_id`. These IDs are one-based. The assigned worker ID
+equals its partition ID; worker IDs restart per region. The policy identity is
+`fifo-static-regions-v1` and `config.fixed.partition_rule` identifies the frozen
+document/topic/pair mapping. Other executors leave placement fields null and the
+region list empty. Region-relative readiness excludes earlier barrier waiting.
+
+Concurrent success now ends after executor shutdown, recorded in
+`metrics.workers_joined_ns` with `config.fixed.timing_boundary=workflow-joined-v2`.
+This includes worker creation/join overhead and excludes domain result collection
+and persistence. Sequential remains `workflow-report-v1`, ending at report
+publication with no workers-joined event. Older pool manifests without the timing
+marker used report publication; comparisons must account for the boundary change.
+Failure timing includes executor cleanup. Schema 1 gains additive fields;
+consumers should tolerate absent fields in older manifests.

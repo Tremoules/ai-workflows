@@ -47,8 +47,8 @@ func (c WorkflowConfig) Validate() error {
 	}
 	// Reserve the agreed CLI names without silently running another executor.
 	switch c.Executor {
-	case "sequential", "masterWorker":
-	case "forkJoin", "mapReducer":
+	case "sequential", "masterWorker", "forkJoin":
+	case "mapReducer":
 		return fmt.Errorf("executor %q is not implemented yet; use -executor sequential", c.Executor)
 	default:
 		return fmt.Errorf("executor must be sequential, masterWorker, forkJoin, or mapReducer")

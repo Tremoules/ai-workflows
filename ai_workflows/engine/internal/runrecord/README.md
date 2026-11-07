@@ -30,3 +30,9 @@ statistics or inferred CPU/GPU utilization are invented.
 See the [schema and timing specification](../../../docs/run-records.md),
 [persistence/identity tests](../../tests/internal/runrecord/record_test.go), and
 [CLI integration tests](../../tests/cmd/ai-workflows/cli_test.go).
+
+Concurrent records include the effective policy/admission settings. Fixed fork-join
+also records its frozen partition rule and task/region observations. The additive
+`fixed.timing_boundary` identifies report-publication timing for sequential and
+joined-worker timing for current concurrent runs. See the
+[fork-join guide](../../../docs/engine/fixed-fork-join.md) for placement and barriers.

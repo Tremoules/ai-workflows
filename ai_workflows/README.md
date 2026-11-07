@@ -4,7 +4,7 @@ Mixed **T1 and T2 sequential** references for the PPC scheduling project. It cla
 and summarizes each document through local Ollama, analyzes the original sources
 on the CPU, combines summaries by topic, and assembles one complete report.
 T1 is the default direct-aggregation workload. T2 adds explicit chunks and bounded
-hierarchical aggregation. Persistent worker pool supports both topologies; fork-join and MapReduce remain future work.
+hierarchical aggregation. Persistent worker pool and fixed fork-join support both topologies. MapReduce remains future work.
 
 ## Install and run
 
@@ -27,8 +27,8 @@ If already in `ai_workflows/engine`, run only `go run ./cmd/ai-workflows`. Use
 `cmd/ai-workflows`, so `go run .` is not supported.
 
 Executor and topology are independent choices. `sequential` and `T1` are the
-defaults, so existing commands still work. `masterWorker` runs the persistent pool on both topologies. `forkJoin` and
-`mapReducer` remain unimplemented and fail before inference. They never fall back to sequential execution. `workflow_config.executor` records the selected executor
+defaults, so existing commands still work. `masterWorker` runs the persistent pool on both topologies. `forkJoin` runs fixed partitions with explicit region joins. `mapReducer` remains
+unimplemented and fails before inference. Unsupported executors never fall back to sequential execution. `workflow_config.executor` records the selected executor
 in successful artifacts. Executor names use the exact spelling shown above.
 
 ## Persistent worker pool
@@ -41,8 +41,21 @@ go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -infere
 ```
 
 See the [pool guide](docs/engine/persistent-pool.md) for FIFO readiness, coordinator
-ownership, admission, shutdown, and observations. Both executors reuse the same
+ownership, admission, shutdown, and observations. All executors reuse the same
 builders, lexical algorithms, and inference methods.
+
+## Fixed fork-join
+
+From the engine directory:
+
+```sh
+go run ./cmd/ai-workflows -executor forkJoin -topology T1 -workers 4 -inference-limit 2
+go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2
+```
+
+FIFO is the initial supported policy. The [fork-join guide](docs/engine/fixed-fork-join.md)
+explains fixed branch ownership, four structural regions, additional barriers,
+and the T2 topic-affinity limitation. Workers do not migrate work between lanes.
 
 ## What runs
 
@@ -61,8 +74,8 @@ The CPU side graph computes corpus document frequencies, normalized TF-IDF
 vectors, deterministic batches of pairwise comparisons, and overlap findings.
 The `membership` task joins all valid classifications, then registers each topic's
 combination and term-ranking tasks. The final report joins AI topic summaries and
-all CPU report fields. Pool tasks can run concurrently; sequential still runs one task at a time; CPU/inference/coordination
-labels describe task requirements for future executors.
+all CPU report fields. Pool and fork-join tasks can run concurrently; sequential runs one task at a time.
+CPU/inference/coordination labels describe requirements, not hardware utilization.
 
 For the supplied six-document, three-topic dataset, **T1** defaults yield:
 
@@ -109,7 +122,7 @@ or the initial running record; persistence errors are surfaced. There is no
 checkpoint/resume mechanism. Legacy output folders without manifests are preserved.
 
 Timing includes scheduled CPU work, classification, dynamic graph construction,
-summarization, joins, and final report publication. Setup/metadata and persistence
+summarization, joins, and final report publication. Concurrent makespan also includes worker shutdown/joins. Setup/metadata and persistence
 are separate. Runs are labelled development with uncontrolled model residency;
 no automatic warm-up or benchmark speedup claim is introduced. Console output
 prints configuration and a compact elapsed/task/request summary.
@@ -118,8 +131,8 @@ prints configuration and a compact elapsed/task/request summary.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-executor` | `sequential` | `sequential`, `masterWorker`, `forkJoin`, or `mapReducer`; sequential and masterWorker are implemented |
-| `-policy` | `fifo` | Pool ready-task selection: fifo or criticalPath |
+| `-executor` | `sequential` | `sequential`, `masterWorker`, `forkJoin`, or `mapReducer`; sequential, masterWorker and forkJoin are implemented |
+| `-policy` | `fifo` | fifo by default; criticalPath currently requires masterWorker |
 | `-cost-profile` | empty | Frozen cost JSON, required only for criticalPath |
 | `-workers` | `1` | Worker goroutines; sequential requires 1 |
 | `-inference-limit` | `1` | Concurrent admitted inference tasks, independent of server q |
@@ -148,7 +161,7 @@ Thresholds must satisfy `0 <= overlap <= duplicate <= 1`; counts/caps must be
 positive. They are development defaults, not calibrated claims about duplicates.
 Lexical analysis reports candidates and does not remove or reassign documents.
 T2 limits must be valid even when T1 is selected; they do not alter T1 work.
-Worker and application inference limits are configurable for masterWorker. Policy is selected with -policy fifo or -policy criticalPath; no server-parallelism or benchmark campaign flag exists.
+Worker and application inference limits are configurable for masterWorker and forkJoin. Policy is selected with -policy fifo or -policy criticalPath; no server-parallelism or benchmark campaign flag exists.
 
 Relative paths use the process working directory. Source text remains case- and
 punctuation-preserving for the model; lexical filtering is separate. Generation
@@ -206,6 +219,8 @@ output/
   configuration, source references, and limitations.
 - [Sequential T2 walkthrough](docs/engine/sequential-t2.md): source coverage,
   classification representation, bounded reductions, and singleton behavior.
+- [Fixed fork-join](docs/engine/fixed-fork-join.md): FIFO fixed ownership, regions, joins,
+  resource admission, source references, and comparison limits.
 - [Internal packages](engine/internal/README.md): ownership and execution boundaries.
 - [Run records](docs/run-records.md): schema, timing boundaries, and comparison limits.
 - [Testing guide](engine/tests/README.md): mirrored suites, fixtures, and coverage commands.

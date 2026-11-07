@@ -3,23 +3,9 @@ package workflow
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	"ai_workflows/internal/metrics"
 )
-
-// poolJob carries an owned dependency map, never the coordinator's results map.
-type poolJob[V any] struct {
-	task   Task[V]
-	inputs Results[V]
-}
-type poolCompletion[V any] struct {
-	worker int
-	task   Task[V]
-	value  V
-	err    error
-	ctx    context.Context
-}
 
 // ExecutePool runs the same task bodies as Execute with exactly workers persistent
 // goroutines. Only this calling goroutine owns readiness, expansion and publication.
@@ -56,34 +42,14 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 	}
 	// Each idle worker receives at most one job. Buffered completions let workers
 	// finish even while the coordinator is validating an expansion or shutting down.
-	jobs := make([]chan poolJob[V], workers)
-	done := make(chan poolCompletion[V], workers)
-	var wg sync.WaitGroup
-	for id := 0; id < workers; id++ {
-		jobs[id] = make(chan poolJob[V], 1)
-		wg.Add(1)
-		go func(id int) {
-			defer wg.Done()
-			for job := range jobs[id] {
-				taskCtx := metrics.StartWorkerTask(workCtx, job.task.ID, id+1)
-				var value V
-				err := taskCtx.Err()
-				if err == nil {
-					value, err = job.task.Run(taskCtx, job.inputs)
-				}
-				metrics.RunFinished(taskCtx)
-				done <- poolCompletion[V]{worker: id, task: job.task, value: value, err: err, ctx: taskCtx}
-			}
-		}(id)
-	}
+	region := startWorkers[V](workCtx, workers)
+	jobs, done := region.jobs, region.done
 	active, inferenceActive := 0, 0
 	// Always join the whole pool. On failure discard in-flight outputs, retain
 	// their terminal observations, and keep the first causal error from the main loop.
 	defer func() {
 		cancel()
-		for _, channel := range jobs {
-			close(channel)
-		}
+		region.close()
 		for active > 0 {
 			completion := <-done
 			active--
@@ -93,7 +59,7 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 			}
 			metrics.TaskFinished(completion.ctx, err)
 		}
-		wg.Wait()
+		region.wait()
 	}()
 	idle := make([]int, workers)
 	for i := range idle {
@@ -153,17 +119,7 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 		// FIFO among currently admissible tasks. Skip a capacity-blocked inference
 		// entry without removing it, allowing ready CPU/coordination work to advance.
 		for len(idle) > 0 {
-			index := -1
-			for i, task := range ready {
-				if task.Resource != Inference || inferenceActive < inferenceLimit {
-					if index < 0 || (policy.Name == "criticalPath" && ranks[task.ID] > ranks[ready[index].ID]) {
-						index = i
-					}
-					if policy.Name == "fifo" {
-						break
-					}
-				}
-			}
+			index := selectReady(ready, func(task Task[V]) bool { return task.Resource != Inference || inferenceActive < inferenceLimit }, policy.Name, ranks)
 			if index < 0 {
 				break
 			}
@@ -189,12 +145,12 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 			}
 			observeCapacity()
 			recorder.Dispatch(task.ID)
-			jobs[worker] <- poolJob[V]{task: task, inputs: inputs}
+			jobs[worker] <- workerJob[V]{task: task, inputs: inputs}
 		}
 		if active == 0 {
 			return results, fmt.Errorf("no eligible task remains")
 		}
-		var completion poolCompletion[V]
+		var completion workerCompletion[V]
 		select {
 		case <-ctx.Done():
 			return results, ctx.Err()

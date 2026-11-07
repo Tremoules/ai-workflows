@@ -10,7 +10,7 @@ It follows shared main/preflight, every package, sequential T1/T2, metrics and
 persistence, with complete example traces and declaration/test indexes.
 
 Reviewed 2026-11-07. Mixed T1 and T2 sequential references are implemented.
-Persistent worker pool supports both topologies; fixed fork-join and MapReduce remain future work.
+Persistent worker pool and fixed fork-join support both topologies; MapReduce remains future work.
 
 ## Implementation guides
 
@@ -19,12 +19,12 @@ Persistent worker pool supports both topologies; fixed fork-join and MapReduce r
 | Sequential T1 | Implemented mixed CPU/inference reference | [Sequential T1 walkthrough](engine/sequential-t1.md) |
 | Sequential T2 | Implemented nested hierarchy with shared CPU analysis | [Sequential T2 walkthrough](engine/sequential-t2.md) |
 | Persistent worker pool, T1/T2 | Implemented, FIFO / critical path | [Pool walkthrough](engine/persistent-pool.md) |
-| Fixed fork-join, T1/T2 | Planned | Guides will accompany implementation |
+| Fixed fork-join, T1/T2 | Implemented, FIFO, fixed branch lanes and four regions | [Fork-join walkthrough](engine/fixed-fork-join.md) |
 | MapReduce, T1/T2 | Planned | Guides will accompany implementation |
 
 The CLI selects these independently with `-executor sequential|masterWorker|forkJoin|mapReducer`
 and `-topology T1|T2` (choose one value per flag). Defaults are `sequential`
-and `T1`. Sequential and masterWorker are implemented; forkJoin and mapReducer return an explicit error. `masterWorker` means the persistent worker pool, `forkJoin` the
+and `T1`. Sequential, masterWorker and forkJoin are implemented; mapReducer returns an explicit error. `masterWorker` means the persistent worker pool, `forkJoin` the
 fixed fork-join strategy, and `mapReducer` MapReduce. Successful artifacts record
 the selection in `workflow_config.executor`.
 
@@ -76,7 +76,7 @@ implementation guides and configuration documentation.
 A task sees only its declared predecessor outputs in a new dependency map.
 Published payloads must be treated as immutable: nested slices/maps are not
 recursively copied. The coordinator owns registration, completion state, and
-result publication. Future workers return outputs instead of mutating shared maps.
+result publication. Workers return outputs instead of mutating shared maps.
 
 ## Dependency management
 
@@ -103,7 +103,7 @@ admission behavior must be described in their own guides.
 Pass one context through the executor, CPU tasks, and inference requests. Stop
 subsequent work on failure or cancellation and propagate the cause. Completed
 outputs may be returned to callers; the CLI saves only successful reports.
-Future concurrent implementations must also stop dispatching and wait for worker
+Concurrent implementations stop dispatching and wait for worker
 shutdown. Progress callbacks, expansion, and result publication need explicit
 ownership rather than unsynchronized access from workers.
 
@@ -125,7 +125,7 @@ with configuration, identity, metadata, and task/request observations. Failed or
 canceled workflows retain this record without a complete domain report. Read-only
 metadata probes, initial/final record writes, and domain saving are outside primary
 timing. A thread-safe collector prepares the same hooks for future executors;
-parallel dispatch/admission metrics remain future work.
+parallel dispatch/admission events are implemented; controlled campaigns remain future work.
 
 Tests use deterministic CPU fixtures, fake inference, and local HTTP servers.
 All suites live in the mirrored [tests tree](../engine/tests/README.md), separate
@@ -150,13 +150,14 @@ docs/
   engine/
     sequential-t1.md           Implemented T1 sequence, tasks, flags, and source links
     sequential-t2.md           Implemented T2 chunks, reductions, and source links
+    persistent-pool.md         Global ready queue, workers, admission, shutdown
+    critical-path.md           Frozen costs, ranks and unresolved routing
+    fixed-fork-join.md          Fixed lanes, region forks/joins, FIFO
     ...                        Future executor/topology walkthroughs
 ```
 
-T1/T2 guides above exist; the remaining executor filenames below are conventions
-for future guides, not implemented capabilities.
-Use names such as `pool-t1.md`, `fixed-fork-join-t1.md`, or `map-reduce-t2.md` when
-those combinations are implemented. Keep shared contracts here; put task counts,
+Sequential, pool and fixed fork-join guides above exist. A future MapReduce guide
+will accompany its implementation. Keep shared contracts here; put task counts,
 execution order, executor-specific synchronization, examples, and source-line
 references in the appropriate detailed guide. Update both status and links when
 adding a guide, and refresh source anchors when code moves.

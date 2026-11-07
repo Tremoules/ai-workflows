@@ -48,7 +48,7 @@ func TestCLIRecords(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
-	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
+	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
 		t.Run(mode, func(t *testing.T) {
 			input := t.TempDir()
 			output := t.TempDir()
@@ -99,7 +99,7 @@ func TestCLIRecords(t *testing.T) {
 			}))
 			defer server.Close()
 			topology := "T1"
-			if mode == "T2" || mode == "pool-T2" || mode == "pool-critical-T2" {
+			if mode == "T2" || mode == "pool-T2" || mode == "fork-T2" || mode == "pool-critical-T2" {
 				topology = "T2"
 			}
 			args := []string{"-executor", "sequential", "-topology", topology, "-dataset", input, "-output", output, "-ollama-url", server.URL, "-model", "fake", "-chunk-bytes", "80", "-classification-bytes", "64", "-top-terms", "7"}
@@ -109,13 +109,16 @@ func TestCLIRecords(t *testing.T) {
 			if strings.Contains(mode, "critical") {
 				args = append(args, "-policy", "criticalPath", "-cost-profile", filepath.Join(module, "..", "data", "costs", "development.json"))
 			}
+			if strings.HasPrefix(mode, "fork-") {
+				args = append(args, "-executor", "forkJoin", "-workers", "4", "-inference-limit", "2")
+			}
 			if mode == "local-budget" {
 				args = append(args, "-context", "1024", "-max-tokens", "128")
 			}
 			command := exec.Command(binary, args...)
 			command.Dir = module
 			console, runError := command.CombinedOutput()
-			success := mode == "T1" || mode == "T2" || strings.HasPrefix(mode, "pool-")
+			success := strings.HasPrefix(mode, "fork-") || mode == "T1" || mode == "T2" || strings.HasPrefix(mode, "pool-")
 			if (runError == nil) != success {
 				t.Fatalf("CLI status %v\n%s", runError, console)
 			}
@@ -131,7 +134,7 @@ func TestCLIRecords(t *testing.T) {
 			if err := analysis.DecodeJSON(data, &record); err != nil {
 				t.Fatal(err)
 			}
-			if record.Config.Workflow.Topology != topology || (record.Config.Workflow.Executor != "sequential" && record.Config.Workflow.Executor != "masterWorker") || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
+			if record.Config.Workflow.Topology != topology || (record.Config.Workflow.Executor != "sequential" && record.Config.Workflow.Executor != "masterWorker" && record.Config.Workflow.Executor != "forkJoin") || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
 				t.Fatal("CLI snapshot lost defaults, overrides, or metadata")
 			}
 			if record.Metrics.ArtifactSaveNS != nil && !success {
@@ -153,6 +156,24 @@ func TestCLIRecords(t *testing.T) {
 				}
 				if len(record.Metrics.RankUpdates[0].FutureTails) == 0 || len(record.Metrics.RankUpdates[len(record.Metrics.RankUpdates)-1].FutureTails) != 0 {
 					t.Fatal("routing forecasts did not transition to actual graph")
+				}
+			}
+			if strings.HasPrefix(mode, "fork-") {
+				if record.Metrics.WorkersJoinedNS == nil || len(record.Metrics.Regions) != 4 || record.Config.Fixed.TimingBoundary != "workflow-joined-v2" || *record.Config.SchedulerPolicy != "fifo-static-regions-v1" {
+					t.Fatal("missing fork/join configuration or lifecycle")
+				}
+				for i, event := range record.Metrics.Regions {
+					if event.Status != "completed" || event.FinishedNS == nil {
+						t.Fatal("unjoined region")
+					}
+					if i > 0 && *record.Metrics.Regions[i-1].FinishedNS > event.StartedNS {
+						t.Fatal("overlapping regions")
+					}
+				}
+				for _, task := range record.Metrics.Tasks {
+					if task.RegionID == nil || task.PartitionID == nil || task.WorkerID == nil || *task.PartitionID != *task.WorkerID {
+						t.Fatal("work migrated between partitions")
+					}
 				}
 			}
 			if success {

@@ -14,7 +14,7 @@ import (
 // Channel handshakes, rather than timing assertions, prove that all four worker
 // slots can execute while capacity-blocked inference consumes no worker slot.
 func TestPoolAdmissionAndWorkerBound(t *testing.T) {
-	for _, policy := range []string{"fifo", "criticalPath"} {
+	for _, policy := range []string{"fifo", "criticalPath", "forkJoin"} {
 		t.Run(policy, func(t *testing.T) { testPoolAdmission(t, policy) })
 	}
 }
@@ -63,7 +63,24 @@ func testPoolAdmission(t *testing.T, policy string) {
 	ctx = metrics.WithRecorder(ctx, r)
 	finished := make(chan error, 1)
 	go func() {
-		_, err := workflow.ExecutePoolWithPolicy(ctx, tasks, 4, 1, workflow.PoolPolicy[string]{Name: policy, Costs: estimates()}, nil)
+		var err error
+		if policy == "forkJoin" {
+			plan := workflow.ForkPlan{Regions: []string{"fork"}, Locate: func(d workflow.Descriptor) (workflow.Placement, error) {
+				lane := 0
+				switch d.ID {
+				case "classify:i2", "prepare:c1":
+					lane = 1
+				case "prepare:c2":
+					lane = 2
+				case "prepare:c3":
+					lane = 3
+				}
+				return workflow.Placement{Partition: lane}, nil
+			}}
+			_, err = workflow.ExecuteForkJoin(ctx, tasks, 4, 1, plan, nil)
+		} else {
+			_, err = workflow.ExecutePoolWithPolicy(ctx, tasks, 4, 1, workflow.PoolPolicy[string]{Name: policy, Costs: estimates()}, nil)
+		}
 		finished <- err
 	}()
 	seen := map[string]bool{}

@@ -1,0 +1,232 @@
+# Fixed fork-join: FIFO on T1 and T2
+
+Implemented 2026-11-07. This is the first fixed fork-join variant, selected with
+`-executor forkJoin`. It runs the same task graph, lexical methods, inference
+prompts, T2 chunk plans and aggregation trees as sequential and the persistent
+pool. Scheduling fixes tasks to worker lanes and divides execution into explicit
+fork/join regions. FIFO is supported; critical-path selection currently requires
+`masterWorker` and is rejected during preflight for `forkJoin`.
+
+## Run it
+
+From `ai_workflows/engine/`, with the configured model available in Ollama:
+
+```sh
+go run ./cmd/ai-workflows -executor forkJoin -topology T1 -workers 4 -inference-limit 2
+go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2
+```
+
+`-policy fifo` is optional because it is the default. Worker count `p` bounds
+simultaneously active task goroutines. The application inference limit `c` bounds
+dispatched inference tasks until the coordinator receives their completions.
+These settings remain distinct from Ollama's server-side parallelism `q`. This
+executor does not modify Ollama settings, create models, or infer GPU utilization.
+
+## How the program reaches the executor
+
+1. [CLI run](../../engine/cmd/ai-workflows/main.go) resolves flags, loads and validates
+   input/configuration, probes read-only metadata, reserves the run directory and
+   attaches a recorder. These setup steps remain outside workflow timing.
+2. [RunConfigured](../../engine/internal/analysis/run.go) begins workflow timing,
+   canonicalizes document order, configures report/topic milestones, and builds the
+   same initial tasks used by the other executors. It constructs a fixed plan with
+   [fixedForkPlan](../../engine/internal/analysis/forkjoin.go).
+3. [ExecuteForkJoin](../../engine/internal/workflow/forkjoin.go) validates the graph
+   using `Order` and validates every initial placement before starting workers.
+   It registers task observations and executes each region in order.
+4. On success the executor has joined all its workers. The domain records `Joined`,
+   collects typed outputs into the same `Result`, and finishes timing. Existing
+   run-record/artifact writers persist the result and observations.
+
+The domain determines ownership; the generic workflow executor does not parse
+document/topic IDs or know about Ollama, datasets, reports or files.
+
+## Four structural regions
+
+| Region ID | Recorded name | Work admitted in this region |
+| --- | --- | --- |
+| 1 | `documents` | Preparation, classification, document summaries; T2 chunks and document reduction groups |
+| 2 | `source-analysis-and-membership` | Corpus statistics, vectors, pair batches, overlap merge and membership |
+| 3 | `topics` | Topic terms, T1 combinations, T2 topic reduction groups and combination roots |
+| 4 | `report` | Lexical report assembly and final report assembly |
+
+Each region forks exactly `p` lane goroutines using the shared `startWorkers`.
+The coordinator dispatches ready tasks to their assigned lanes. When all work in
+the region is published, it closes the lane channels, drains active completions,
+waits for all goroutines, and records the join before starting the next region.
+
+A successful workflow therefore creates `4p` task goroutines over its lifetime,
+with at most `p` alive at once. A failed workflow can stop before creating later
+regions. This differs from the persistent pool's one set of `p` reusable workers
+for the entire workflow. Go goroutines are not pinned CPU threads.
+
+```mermaid
+flowchart LR
+    D["Fork p document lanes"] --> DJ["Join all document-region workers"]
+    DJ --> C["Fork p source-analysis / membership lanes"]
+    C --> CJ["Join all source-analysis workers"]
+    CJ --> T["Fork p topic lanes"]
+    T --> TJ["Join all topic-region workers"]
+    TJ --> R["Fork p report lanes"]
+    R --> RJ["Join all report-region workers"]
+```
+
+This diagram describes executor structure. The [topology diagrams](../topologies.md)
+continue to describe logical dependencies shared across executors.
+
+## Frozen ownership
+
+Placements use canonical source IDs and configured topic order; observed costs,
+model latency, live assignment counts and completion arrival do not rebalance work.
+
+| Task family | Zero-based lane calculation |
+| --- | --- |
+| `prepare`, `classify`, `summarize` | Document index in sorted ID order modulo `p` |
+| T2 `chunk`, `document-group` | Same lane as their document |
+| `vector` | Same canonical document index modulo `p`, in region 2 |
+| `pairs` | One-based batch number minus one, modulo `p` |
+| `terms`, `combine`, T2 `topic-group` | Topic index in configured topic order modulo `p` |
+| `corpus`, `overlap`, `membership`, `lexical-report`, `report` | Lane zero |
+
+Persisted region, partition and worker IDs are **one-based**. A task's partition
+identifies its fixed lane, and its `worker_id` must equal `partition_id`. Worker
+IDs are reused in successive regions; the region ID disambiguates worker lifetimes.
+
+For six documents and four workers, document lanes are `1,2,3,4,1,2` in sorted
+document order. For three topics, topic lanes are `1,2,3`. Lane 4 can be idle in
+the topic region even if the other lanes have pending work. A single topic cannot
+occupy two workers in this initial variant.
+
+There is no work stealing or task migration. An idle lane cannot execute another
+lane's work, even when that work is ready. This fixed placement is the main
+experimental distinction from globally load-balanced master-worker dispatch.
+
+## FIFO, dependencies and admission
+
+The coordinator owns one ready list for the current region. It scans task
+definition order to discover dependency readiness and appends each eligible task
+once. Newly ready tasks go behind entries already queued. Expansion batches are
+inserted immediately after their producer in definition order, exactly as in the
+other executors.
+
+Selection calls the same [selectReady](../../engine/internal/workflow/worker.go)
+helper as the pool, with FIFO policy and an executor-specific admissibility test:
+the fixed lane must be idle, and inference tasks also require available application
+inference capacity. The first admissible queued task is selected. Tasks on busy
+lanes or waiting for inference capacity stay queued; CPU/coordination work on
+other permitted idle lanes can advance. This is admissible FIFO, not strict
+head-of-line blocking. On one lane, blocked inference can also be bypassed by
+later ready CPU work while that lane is idle.
+
+Dependencies remain mandatory. Each dispatched task receives a fresh map of only
+its declared predecessor outputs. Payloads are immutable by contract. Workers run
+the same `Task.Run` closures; they never inspect or mutate the coordinator's
+global results map, ready list, placement table, or execution-order slice.
+
+No separate classification-to-summary barrier is added: a document's summary
+(or T2 chunks) can start after its own validated classification while another
+document is still being classified, provided its lane is available.
+
+## Additional barriers and T2 scope
+
+The region joins deliberately impose constraints beyond the logical DAG:
+
+- Source corpus/vector/pair work waits for the whole document region, including
+  summaries. The pool can overlap that CPU work with document inference.
+- Membership runs in region 2 after document work, although its logical dependency
+  set only requires classifications.
+- All topic work waits for the region-2 join, including source comparisons.
+  The pool can start a ready topic branch while unrelated work continues.
+- Lexical report assembly waits for the topic-region join, although it depends
+  only on CPU topic terms and overlap findings.
+
+T2 still uses the exact same chunk boundaries, fixed child groups and reduction
+levels. Within a region, a group requires only its declared child outputs; no
+percentage gate replaces those edges. However, all descendants of a document or
+topic stay on that branch's lane. This is a **flat fixed-region implementation**:
+it does not recursively fork additional workers for sibling groups within one
+document/topic. Its region joins also delay topic groups until all document
+branches are done. These are executor barriers, not new T2 workload dependencies.
+
+Consequently this version may expose less T2 parallelism than the pool and may
+perform poorly on skewed branches. The evaluation must record that restriction,
+rather than interpreting a result as proof about every possible fork-join
+implementation. A recursive fixed-subtree variant would need its own frozen
+placement rule, synchronization design, tests and recorded identity.
+
+## Expansion and validation
+
+A worker completion returns to the coordinator. After a successful Run, the shared
+`expandTasks` invokes the producer's expansion callback and validates the combined
+candidate graph with `Order`. Before publication, fork-join additionally validates
+the complete candidate placement table:
+
+- Every task maps to an existing region and lane.
+- Existing tasks retain exactly the same placement.
+- No new task enters an earlier, already joined region.
+- No task depends on work in a later region.
+
+If any check fails, the producer is not published as complete and no new batch is
+registered. On success, additions are registered with their placements, the
+producer value is published, and readiness is rescanned. T2 preparation adds work
+in the current document region. Membership adds future topic/report work, which
+becomes dispatchable only after the relevant structural joins.
+
+## Cancellation, errors and joins
+
+On context cancellation, task failure or invalid expansion, the coordinator stops
+dispatching, cancels the current region's derived context, closes all lane channels,
+drains every active completion and waits for every regional worker. It returns
+the initiating error and already published results. Peer outputs received during
+shutdown are discarded, with terminal task observations retained. Future regions
+are never forked. Region completion status records failure/cancellation after
+cleanup, and partial run records remain available through the existing writer.
+
+As with the pool, cancellation is cooperative; a custom task that ignores context
+can block shutdown. Returned errors are handled; panic recovery is not added.
+
+## Metrics and record identity
+
+Existing task/request timings, counts, artifacts and CPU findings are reused.
+Fixed fork-join adds `metrics.regions` entries containing region ID/name, worker
+count, start/end offsets, status and optional error. Task observations add nullable
+`region_id` and `partition_id`. Region spans include fork and join overhead and
+do not overlap. Future-region readiness is recorded only when that region opens,
+so its ready-to-dispatch duration excludes earlier structural barrier waiting.
+
+`config.scheduler_policy` is `fifo-static-regions-v1`.
+`config.fixed.partition_rule` is
+`canonical-doc-topic-round-robin-pairs-round-robin-joins-lane1-v1`.
+The workflow configuration still records `executor=forkJoin` and `policy=fifo`.
+
+Successful concurrent runs now record `metrics.workers_joined_ns` and use
+`config.fixed.timing_boundary=workflow-joined-v2`. Makespan ends after executor
+shutdown and before domain result collection/persistence. Sequential keeps
+`workflow-report-v1` and terminal report publication. Older pool records without
+the new marker ended at report publication; account for that boundary difference
+before comparing them. Failure timing includes cooperative shutdown.
+
+## Reused components and verification
+
+[worker.go](../../engine/internal/workflow/worker.go) shares lane creation,
+context/correlation handling, Run invocation, completion transport, joining and
+FIFO/critical-path selection with the persistent pool. Graph validation, task
+descriptors, expansion, domain task construction, lexical algorithms, model
+transport, recorder and artifact writers are also shared. Region traversal,
+placement validation and lane-specific eligibility belong to the new executor.
+
+[Scheduler tests](../../engine/tests/internal/workflow/forkjoin_test.go) prove
+per-document pipeline progress, fixed ownership, nonoverlapping region joins,
+failure cleanup and invalid-plan/expansion rejection. Shared admission tests
+exercise CPU progress around blocked inference with the same worker/capacity
+bounds used for the pool.
+[Domain parity tests](../../engine/tests/internal/analysis/forkjoin_test.go) compare
+every typed output and report against sequential T1/T2 at 1, 2, 4 and 8 workers,
+including uneven branches, multiple reduction levels, empty and singleton topics.
+[CLI tests](../../engine/tests/cmd/ai-workflows/cli_test.go) exercise both topologies
+against a fake HTTP backend and inspect manifest placements, regions and timing
+identity. Metrics tests verify snapshot ownership and the joined timing boundary.
+
+Run `go test -race ./...`, `go vet ./...` and the normal build from `engine/`.
+These correctness tests use fake inference and do not evaluate model quality,
+GPU throughput or benchmark speedup.

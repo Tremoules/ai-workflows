@@ -40,7 +40,7 @@ func run() error {
 	workflowDefaults := analysis.DefaultWorkflowConfig()
 	policyName := flag.String("policy", workflowDefaults.Policy, "Pool ready policy: fifo or criticalPath")
 	costPath := flag.String("cost-profile", "", "Frozen JSON family estimates required for criticalPath")
-	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (sequential and masterWorker are implemented)")
+	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (mapReducer is not implemented)")
 	workers := flag.Int("workers", workflowDefaults.Workers, "Persistent pool worker goroutines (sequential requires 1)")
 	inferenceLimit := flag.Int("inference-limit", workflowDefaults.InferenceLimit, "Maximum concurrently admitted inference tasks (separate from Ollama server parallelism)")
 	topology := flag.String("topology", workflowDefaults.Topology, "Workload topology: T1 or T2")

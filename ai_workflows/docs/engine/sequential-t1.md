@@ -51,7 +51,7 @@ to callers. The CLI saves complete domain results only on success and retains a
 
 ## Initial graph
 
-[buildInitialTasks](../../engine/internal/analysis/run.go#L167) registers these task families:
+[buildInitialTasks](../../engine/internal/analysis/run.go#L172) registers these task families:
 
 | ID | Resource | Dependencies |
 | --- | --- | --- |

@@ -1,9 +1,9 @@
 # Execution strategies and measurement roadmap
 
-Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports T1/T2 using the same domain and CPU methods, FIFO admission-aware dispatch, worker/inference bounds, and joined shutdown. Remaining planned features below are not implied implemented.
+Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports FIFO and criticalPath on T1/T2. [Fixed fork-join](engine/fixed-fork-join.md) supports FIFO on both topologies, with frozen branch lanes and four explicit region joins. Domain/CPU/model methods, worker running, policy selection and recording are shared. MapReduce, fork-join criticalPath and benchmark campaigns remain future work.
 
-Status reviewed on 2026-11-07: mixed T1 and T2 sequential are implemented. Persistent pool supports both topologies. Remaining parallel
-executors and measurements remain future work. This
+Status reviewed on 2026-11-07: mixed T1 and T2 sequential are implemented. Persistent pool and FIFO fixed fork-join support both topologies. MapReduce and
+controlled measurements remain future work. This
 document describes future approaches and evaluation, not completed experiments.
 For shared architecture, see [engine.md](engine.md). For current execution and
 source references, see [sequential T1](engine/sequential-t1.md).
@@ -17,14 +17,14 @@ The agreed future classification design is per-document and pipelined: each
 validated classification releases its document/chunk summaries. Topic combination
 waits for all classifications to finalize membership and for its own summaries.
 The current engine now implements this contract sequentially for mixed T1;
-T2 now implements explicit chunks and bounded hierarchical aggregation; neither
-topology runs concurrently yet.
+T2 implements explicit chunks and bounded hierarchical aggregation. Both
+topologies support the pool and FIFO fixed fork-join.
 Required strategies are persistent worker pool, fixed fork-join, and MapReduce.
 Fresh-goroutine master-worker and dynamic fork-join are optional extensions.
 The [mixed workload](mixed-workload.md) adds CPU lexical analysis alongside model
 calls; the future report joins important terms, overlap/duplicate candidates, and
 AI topic summaries. The mixed T1 sequential reference now implements these
-features; T2 reuses them with hierarchical inference. Parallel execution remains future work. Evaluation is split into
+features; T2 reuses them with hierarchical inference. MapReduce and controlled evaluation remain future work. Evaluation is split into
 controlled CPU, mixed analysis, and separate
 inference-capacity tracks rather than a full cross-product of every parameter.
 
@@ -64,7 +64,8 @@ walkthroughs describe actual source and behavior; the [engine overview](engine.m
 | Generic tasks, graph validation, sequential execution | Implemented. |
 | Loading, classification, summaries, topic combination, saved report | Implemented. |
 | Persistent worker pool | Implemented on T1/T2 with FIFO admission-aware dispatch. |
-| Fixed fork–join, MapReduce | Planned; not implemented. |
+| Fixed fork–join | Implemented FIFO, frozen branch lanes and four explicit joins; criticalPath pending. |
+| MapReduce | Planned; not implemented. |
 | Fresh-goroutine master–worker, dynamic fork–join | Optional only, outside required scope. |
 | CPU lexical features, similarity/duplicate findings, mixed T1 report | Implemented sequentially. |
 | T2 chunking and grouped hierarchical aggregation | Implemented sequentially, with explicit classification excerpts and Go singleton joins. |
@@ -373,3 +374,20 @@ defaults.
 ## Critical-path implementation status
 
 [Critical-path selection](engine/critical-path.md) is implemented for the pool on T1/T2. Frozen family estimates are mandatory; the supplied development profile is unmeasured. Conservative route/chunk continuations refine on structural/routing outputs and disappear once the full graph is registered. Rank history is recorded. Pilot calibration and controlled performance evaluation remain future work.
+
+## Fixed fork-join implementation decisions
+
+The first [fixed variant](engine/fixed-fork-join.md) is FIFO with four joined
+regions: document processing; source analysis/membership; topic work; report
+assembly. Canonical document and configured topic indices map branches round-robin
+to fixed lanes; pair batches map round-robin and joins use lane 1. There is no
+migration or global classification-to-summary barrier. T2 descendants retain
+their document/topic lane, so sibling groups within one branch are serialized.
+This flat variant does not recursively fork subgroups. Extra region barriers
+delay CPU/topic work relative to the pool; record those effects as structure,
+not logical-DAG changes or FIFO-policy effects. The guide freezes exact mapping,
+scope, barriers and record identity. CriticalPath on fork-join is still pending.
+
+Concurrent makespan now includes all worker joins and is versioned as
+`workflow-joined-v2`. Older pool records stopped at report publication. Match
+measurement boundaries when comparing runs.

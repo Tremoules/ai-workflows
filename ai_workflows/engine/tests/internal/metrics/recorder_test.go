@@ -147,3 +147,35 @@ func TestConcurrentCollectionAndMissingBackendFields(t *testing.T) {
 		t.Fatal("request usage aliases recorder")
 	}
 }
+
+// Concurrent executors close timing after joining workers, before collecting
+// domain results. Region and placement snapshots must also be independently owned.
+func TestJoinedTimingAndRegionOwnership(t *testing.T) {
+	now := int64(0)
+	r := metrics.New(func() time.Time { return time.Unix(0, now) })
+	r.Begin()
+	r.Configure("report", nil)
+	ctx := metrics.WithRecorder(context.Background(), r)
+	r.RegionStart(1, "report", 2)
+	r.Register("report", "coordination", nil)
+	r.Placement("report", 1, 1)
+	ctx = metrics.StartWorkerTask(ctx, "report", 1)
+	now = 10
+	metrics.RunFinished(ctx)
+	metrics.TaskFinished(ctx, nil)
+	now = 20
+	r.RegionEnd(1, ctx, nil)
+	r.Joined()
+	now = 100
+	r.Finish(ctx, nil)
+	s := r.Snapshot()
+	if *s.WorkflowMakespanNS != 20 || *s.WorkersJoinedNS != 20 {
+		t.Fatal("excluded join or included result collection")
+	}
+	*s.Regions[0].FinishedNS = 99
+	*s.Tasks[0].PartitionID = 99
+	next := r.Snapshot()
+	if *next.Regions[0].FinishedNS != 20 || *next.Tasks[0].PartitionID != 1 {
+		t.Fatal("region snapshot aliases recorder")
+	}
+}

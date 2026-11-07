@@ -1,7 +1,7 @@
 # Internal packages
 
 Mixed T1 and T2 sequential workflows are implemented. [Parallel executors](../../docs/strategy.md)
-now include the persistent pool for T1/T2; fork-join and MapReduce remain planned. See the [engine overview](../../docs/engine.md) for shared contracts and
+now include the persistent pool and fixed fork-join for T1/T2; MapReduce remains planned. See the [engine overview](../../docs/engine.md) for shared contracts and
 the [sequential T1](../../docs/engine/sequential-t1.md) and
 [sequential T2](../../docs/engine/sequential-t2.md) guides for source references.
 
@@ -91,7 +91,9 @@ from production source, and use fake generators or loopback HTTP servers.
 They exercise invalid/dynamic graphs, cancellation, domain routing, declared-input
 isolation, lexical formulas, unique pair coverage, bounded reduction, and reports.
 No tests download or invoke a model. CPU/inference tasks can overlap in the persistent pool; the sequential executor
-continues to run one task at a time. See the pool guide for admission and shutdown.
+continues to run one task at a time. Fixed fork-join also supports concurrency within
+frozen branch lanes and joins every structural region. See the [fork-join guide](../../docs/engine/fixed-fork-join.md)
+for its additional barriers, placements and shared worker/policy helpers.
 
 ## Critical-path selection
 

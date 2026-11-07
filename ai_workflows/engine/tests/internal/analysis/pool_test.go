@@ -15,24 +15,7 @@ import (
 // All production task builders and algorithms are reused: compare every typed
 // task output, not execution order or live-model prose, across pool sizes.
 func TestPoolTopologyParity(t *testing.T) {
-	model := generatorFunc(func(_ context.Context, prompt string, schema json.RawMessage) (string, error) {
-		if schema != nil {
-			_, data, _ := strings.Cut(prompt, "\nSOURCE_JSON:\n")
-			var source struct {
-				Document analysis.Document `json:"document"`
-			}
-			if err := json.Unmarshal([]byte(data), &source); err != nil {
-				return "", err
-			}
-			topic := "x"
-			if source.Document.ID == "e" {
-				topic = "y"
-			}
-			answer, err := json.Marshal(analysis.Assignment{DocumentID: source.Document.ID, TopicID: topic})
-			return string(answer), err
-		}
-		return "Deterministic summary.", nil
-	})
+	model := parityModel()
 	for _, topology := range []string{"T1", "T2"} {
 		t.Run(topology, func(t *testing.T) {
 			config := analysis.DefaultWorkflowConfig()
@@ -70,4 +53,26 @@ func TestPoolTopologyParity(t *testing.T) {
 			}
 		})
 	}
+}
+
+// parityModel is shared by all executor parity checks and has no mutable state.
+func parityModel() generatorFunc {
+	return generatorFunc(func(_ context.Context, prompt string, schema json.RawMessage) (string, error) {
+		if schema != nil {
+			_, data, _ := strings.Cut(prompt, "\nSOURCE_JSON:\n")
+			var source struct {
+				Document analysis.Document `json:"document"`
+			}
+			if err := json.Unmarshal([]byte(data), &source); err != nil {
+				return "", err
+			}
+			topic := "x"
+			if source.Document.ID == "e" {
+				topic = "y"
+			}
+			answer, err := json.Marshal(analysis.Assignment{DocumentID: source.Document.ID, TopicID: topic})
+			return string(answer), err
+		}
+		return "Deterministic summary.", nil
+	})
 }

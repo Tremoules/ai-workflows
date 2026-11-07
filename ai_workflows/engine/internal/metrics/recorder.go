@@ -17,6 +17,8 @@ type taskKey struct{}
 // Task records registration, Run boundaries, and coordinator publication. Offsets
 // are relative to workflow start; absent events are null, including pending tasks.
 type Task struct {
+	RegionID        *int     `json:"region_id"`
+	PartitionID     *int     `json:"partition_id"`
 	ReadyNS         *int64   `json:"ready_ns"`
 	DispatchedNS    *int64   `json:"dispatched_ns"`
 	WorkerID        *int     `json:"worker_id"`
@@ -73,6 +75,8 @@ type Aggregate struct {
 // Snapshot is an owned, serializable view. Task wall times can overlap in future
 // executors: their sums must never be interpreted as makespan or CPU utilization.
 type Snapshot struct {
+	Regions            []RegionEvent        `json:"regions"`
+	WorkersJoinedNS    *int64               `json:"workers_joined_ns"`
 	RankUpdates        []RankUpdate         `json:"rank_updates"`
 	WorkflowMakespanNS *int64               `json:"workflow_makespan_ns"`
 	TimeToFailureNS    *int64               `json:"time_to_failure_ns"`
@@ -98,6 +102,8 @@ type Snapshot struct {
 // concurrently; this does not give them access to the coordinator's result map.
 // A supplied clock makes boundary tests deterministic; nil uses time.Now.
 type Recorder struct {
+	regions           []RegionEvent
+	joined            *int64
 	rankUpdates       []RankUpdate
 	mu                sync.Mutex
 	now               func() time.Time
@@ -304,8 +310,8 @@ func TaskFinished(ctx context.Context, err error) {
 	}
 }
 
-// Finish ends successful makespan at terminal publication, excluding result
-// collection/serialization. Failures use the moment the workflow observes failure.
+// Finish ends successful makespan at Joined when supplied, otherwise terminal
+// publication, excluding result collection/serialization. Failures include shutdown.
 func (r *Recorder) Finish(ctx context.Context, err error) {
 	if r == nil {
 		return
@@ -334,6 +340,9 @@ func (r *Recorder) Finish(ctx context.Context, err error) {
 	}
 	if index, ok := r.indices[r.terminal]; ok && r.tasks[index].FinishedNS != nil {
 		end = *r.tasks[index].FinishedNS
+	}
+	if r.joined != nil {
+		end = *r.joined
 	}
 	r.makespan = number(end)
 }
@@ -417,10 +426,18 @@ func (r *Recorder) Snapshot() Snapshot {
 		s.RankUpdates = append(s.RankUpdates, RankUpdate{AtNS: update.AtNS, Ranks: copyRanks(update.Ranks), FutureTails: copyRanks(update.FutureTails)})
 	}
 	var firstFailure *int64
+	s.WorkersJoinedNS = copyPointer(r.joined)
+	s.Regions = append([]RegionEvent{}, r.regions...)
+	for i := range s.Regions {
+		s.Regions[i].FinishedNS = copyPointer(s.Regions[i].FinishedNS)
+		s.Regions[i].Error = copyPointer(s.Regions[i].Error)
+	}
 	for i := range s.Tasks {
 		t := &s.Tasks[i]
 		t.Dependencies = append([]string{}, t.Dependencies...)
 		t.StartedNS = copyPointer(t.StartedNS)
+		t.RegionID = copyPointer(t.RegionID)
+		t.PartitionID = copyPointer(t.PartitionID)
 		t.ReadyNS = copyPointer(t.ReadyNS)
 		t.DispatchedNS = copyPointer(t.DispatchedNS)
 		t.WorkerID = copyPointer(t.WorkerID)
@@ -532,6 +549,76 @@ func (r *Recorder) Priorities(ranks, tails map[string]int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rankUpdates = append(r.rankUpdates, RankUpdate{AtNS: r.offset(), Ranks: copyRanks(ranks), FutureTails: copyRanks(tails)})
+}
+
+// RegionEvent exposes structural fork/join boundaries separately from DAG edges.
+type RegionEvent struct {
+	ID         int     `json:"id"`
+	Name       string  `json:"name"`
+	Workers    int     `json:"workers"`
+	StartedNS  int64   `json:"started_ns"`
+	FinishedNS *int64  `json:"finished_ns"`
+	Status     string  `json:"status"`
+	Error      *string `json:"error"`
+}
+
+// Placement records one-based fixed region and lane IDs, separate from readiness.
+func (r *Recorder) Placement(id string, region, partition int) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if i, ok := r.indices[id]; ok {
+		r.tasks[i].RegionID = &region
+		r.tasks[i].PartitionID = &partition
+	}
+}
+
+// RegionStart precedes the fork, so its span includes worker creation and joining.
+func (r *Recorder) RegionStart(id int, name string, workers int) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.regions = append(r.regions, RegionEvent{ID: id, Name: name, Workers: workers, StartedNS: r.offset(), Status: "running"})
+}
+
+// RegionEnd records termination only after all regional workers have stopped.
+func (r *Recorder) RegionEnd(id int, ctx context.Context, err error) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.regions {
+		event := &r.regions[i]
+		if event.ID != id {
+			continue
+		}
+		event.FinishedNS = number(r.offset())
+		event.Status = "completed"
+		if err != nil {
+			message := err.Error()
+			event.Error = &message
+			event.Status = "failed"
+			if errors.Is(err, context.Canceled) || (ctx.Err() != nil && errors.Is(err, ctx.Err())) {
+				event.Status = "canceled"
+			}
+		}
+		break
+	}
+}
+
+// Joined captures successful executor shutdown before domain result collection.
+func (r *Recorder) Joined() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.joined = number(r.offset())
 }
 
 func copyPointer[T any](value *T) *T {

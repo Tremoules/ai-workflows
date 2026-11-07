@@ -39,6 +39,8 @@ type Config struct {
 // FixedConfig records application choices that are not currently CLI options.
 // Unsent model options remain backend defaults, not fabricated explicit settings.
 type FixedConfig struct {
+	TimingBoundary       string  `json:"timing_boundary"`
+	PartitionRule        string  `json:"partition_rule"`
 	Temperature          float64 `json:"temperature"`
 	Stream               bool    `json:"stream"`
 	Retries              int     `json:"retries"`
@@ -73,7 +75,7 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 		return Config{}, err
 	}
 	config := Config{Workflow: workflow, Lexical: lexicalConfig, Inference: inference, Dataset: dataset, Output: output, WorkingDirectory: wd, Arguments: append([]string{}, arguments...), Workers: workflow.Workers, T2ParametersApplicable: workflow.Topology == "T2", Fixed: FixedConfig{
-		Temperature: 0, Stream: false, Retries: 0, TemplateReserve: ollama.TemplateReserve,
+		TimingBoundary: "workflow-report-v1", PartitionRule: "not-applicable", Temperature: 0, Stream: false, Retries: 0, TemplateReserve: ollama.TemplateReserve,
 		InputBudget:        "utf8-prompt-and-system-bytes <= context-max_tokens-template_reserve",
 		SystemPromptSHA256: ollama.SystemPromptSHA256(), PromptVersion: analysis.PromptVersion,
 		ClassificationSchema: "single-document-enumerated-ids-v1", LexicalVersion: lexical.Version,
@@ -81,10 +83,15 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 		Grouping: "canonical-consecutive-bounded-fan-in-v1", Residency: "uncontrolled", Progress: "per-task-stdout",
 		Instrumentation: "task-and-request-wall-events-v1", UnsentOptions: "backend defaults; effective values unknown",
 	}}
-	if workflow.Executor == "masterWorker" {
+	if workflow.Executor != "sequential" {
+		config.Fixed.TimingBoundary = "workflow-joined-v2"
 		policy := "fifo-admissible-v1"
 		if workflow.Policy == "criticalPath" {
 			policy = "critical-path-conservative-tails-v1"
+		}
+		if workflow.Executor == "forkJoin" {
+			policy = "fifo-static-regions-v1"
+			config.Fixed.PartitionRule = "canonical-doc-topic-round-robin-pairs-round-robin-joins-lane1-v1"
 		}
 		limit := workflow.InferenceLimit
 		config.SchedulerPolicy = &policy
