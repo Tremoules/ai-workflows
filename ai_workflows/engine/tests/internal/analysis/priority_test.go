@@ -17,7 +17,7 @@ func TestCriticalPathProfilePreflight(t *testing.T) {
 	config.Policy = "criticalPath"
 	calls := 0
 	model := generatorFunc(func(context.Context, string, json.RawMessage) (string, error) { calls++; return "unexpected", nil })
-	for _, executor := range []string{"masterWorker", "forkJoin"} {
+	for _, executor := range []string{"masterWorker", "forkJoin", "mapReducer"} {
 		config.Executor = executor
 		if _, err := analysis.RunConfigured(context.Background(), fixture(), model, lexical.DefaultConfig(), config, nil); err == nil || calls != 0 {
 			t.Fatalf("%s: missing estimates ran tasks", executor)

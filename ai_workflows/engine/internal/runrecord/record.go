@@ -39,6 +39,7 @@ type Config struct {
 // FixedConfig records application choices that are not currently CLI options.
 // Unsent model options remain backend defaults, not fabricated explicit settings.
 type FixedConfig struct {
+	StagePlan            string  `json:"stage_plan"`
 	TimingBoundary       string  `json:"timing_boundary"`
 	PartitionRule        string  `json:"partition_rule"`
 	Temperature          float64 `json:"temperature"`
@@ -75,7 +76,7 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 		return Config{}, err
 	}
 	config := Config{Workflow: workflow, Lexical: lexicalConfig, Inference: inference, Dataset: dataset, Output: output, WorkingDirectory: wd, Arguments: append([]string{}, arguments...), Workers: workflow.Workers, T2ParametersApplicable: workflow.Topology == "T2", Fixed: FixedConfig{
-		TimingBoundary: "workflow-report-v1", PartitionRule: "not-applicable", Temperature: 0, Stream: false, Retries: 0, TemplateReserve: ollama.TemplateReserve,
+		StagePlan: "not-applicable", TimingBoundary: "workflow-report-v1", PartitionRule: "not-applicable", Temperature: 0, Stream: false, Retries: 0, TemplateReserve: ollama.TemplateReserve,
 		InputBudget:        "utf8-prompt-and-system-bytes <= context-max_tokens-template_reserve",
 		SystemPromptSHA256: ollama.SystemPromptSHA256(), PromptVersion: analysis.PromptVersion,
 		ClassificationSchema: "single-document-enumerated-ids-v1", LexicalVersion: lexical.Version,
@@ -95,6 +96,14 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 				policy = "critical-path-static-regions-conservative-tails-v1"
 			}
 			config.Fixed.PartitionRule = "canonical-doc-topic-round-robin-pairs-round-robin-joins-lane1-v1"
+		}
+		if workflow.Executor == "mapReducer" {
+			policy = "fifo-map-reduce-stages-v1"
+			if workflow.Policy == "criticalPath" {
+				policy = "critical-path-map-reduce-stages-conservative-tails-v1"
+			}
+			config.Fixed.StagePlan = "keyed-bulk-stages-v1"
+			config.Fixed.PartitionRule = "keyed-topic-groups-no-worker-affinity-v1"
 		}
 		limit := workflow.InferenceLimit
 		config.SchedulerPolicy = &policy

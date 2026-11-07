@@ -317,3 +317,17 @@ go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-
 FIFO is the default; criticalPath is supported with `-policy criticalPath` and
 `-cost-profile ../data/costs/development.json`. The supplied costs are unmeasured. See the [fork-join guide](engine/fixed-fork-join.md)
 for fixed partitions, extra region barriers, resource limits and observations.
+
+
+## MapReduce
+
+From the engine directory:
+
+```sh
+go run ./cmd/ai-workflows -executor mapReducer -topology T1 -workers 4 -inference-limit 2
+go run ./cmd/ai-workflows -executor mapReducer -topology T2 -workers 4 -inference-limit 2
+```
+
+Both policies work; criticalPath requires `-policy criticalPath` plus a frozen
+`-cost-profile`. See the [MapReduce guide](engine/map-reduce.md) for stage and
+shuffle behavior. No additional runtime dependencies are required.

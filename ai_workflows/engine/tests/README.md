@@ -13,10 +13,11 @@ tests/
     analysis/
       run_test.go          T1 workflow, routing, artifacts, datasets, fake model
       t2_test.go           Chunk plans, local joins, deeper reductions, T1 parity
-      executor_test.go     Unavailable/unknown executors fail before execution
+      executor_test.go     Unknown executors fail before execution
       pool_test.go         Pool parity and reusable deterministic model fixture
       priority_test.go     Frozen profiles, future costs, critical-path parity
       forkjoin_test.go     Fixed fork-join T1/T2 parity and regional ownership
+      mapreduce_test.go    T1/T2 parity, deep stages, shuffle coverage/order
     lexical/
       lexical_test.go      Tokenization, TF-IDF, cosine, pair coverage, cancellation
     ollama/
@@ -32,6 +33,7 @@ tests/
       priority_test.go     Upward ranks, FIFO ties and priority dispatch
       forkjoin_test.go     Pipeline, fixed lanes, explicit joins, invalid plans
       forkjoin_priority_test.go Priority scope, expansion ranks, policy-error joins
+      mapreduce_test.go    Pipeline, stages, keyed routing, invalid plans and cleanup
 ```
 
 Each suite imports the corresponding `ai_workflows/internal/...` package and
@@ -111,9 +113,9 @@ Pool tests use channel handshakes for concurrency/admission bounds, CPU progress
 
 ## Critical-path tests
 
-Policy tests verify upward ranks, asymmetric ordering, FIFO ties, future tails, missing estimates, rank snapshot ownership and admission bounds under both policies. Both executors/topologies have task-output parity and fake-backend CLI tests,
+Policy tests verify upward ranks, asymmetric ordering, FIFO ties, future tails, missing estimates, rank snapshot ownership and admission bounds under both policies. All concurrent executors/topologies have task-output parity and fake-backend CLI tests,
 including profile identity and transition to the complete graph. Shared policy
-assertions run against both executors; fork-join-specific tests cover busy lanes,
+assertions run against all concurrent executors; fork-join-specific tests cover busy lanes,
 future regions, dynamic rank updates and joined shutdown after a forecast error.
 
 ## Fixed fork-join
@@ -124,3 +126,18 @@ rejection. Shared admission tests include forkJoin under FIFO and criticalPath. 
 topologies at 1, 2, 4 and 8 workers, under both policies, including multi-level/empty/singleton groups.
 CLI tests inspect both topology manifests; collector tests cover region snapshot
 ownership and success timing after worker joins. No live model is used.
+
+
+## MapReduce
+
+Domain parity runs both topologies and policies at 1, 2, 4 and 8 workers against
+the exact sequential typed outputs/report. One source is enlarged to require
+multiple document reduction levels; fixtures also include topic intermediates,
+empty and singleton topics. Tests inspect ordered stages, dependency timings and
+canonical complete shuffle coverage. Workflow channel tests prove per-document
+pipeline progress, barriers even for independent future-stage tasks, same-key
+parallel worker use and bounded inference. Failure tests cover task/cancellation,
+forecast/shuffle errors, cross-key reads, repeated/unpublished references and
+backward/current-stage expansion. Collector snapshots and all four fake-backend
+CLI combinations are covered. Existing pool/fork-join suites remain part of the
+full race-enabled run, guarding the extracted coordinator/helpers.

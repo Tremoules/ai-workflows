@@ -17,7 +17,7 @@ go run ./cmd/ai-workflows -executor sequential -topology T2
 go run ./cmd/ai-workflows -executor sequential -topology T2 -chunk-bytes 1800 -classification-bytes 2400 -group-size 2
 ```
 
-`-executor sequential` selects the reference executor; masterWorker is implemented in the [pool guide](persistent-pool.md); forkJoin is implemented with FIFO and criticalPath in the [fixed guide](fixed-fork-join.md); mapReducer remains unimplemented. T1 remains the default topology. Topology names are case-insensitive and saved as `T1` or
+`-executor sequential` selects the reference executor; masterWorker is implemented in the [pool guide](persistent-pool.md); forkJoin is implemented with FIFO and criticalPath in the [fixed guide](fixed-fork-join.md); mapReducer is implemented in the [MapReduce guide](map-reduce.md). T1 remains the default topology. Topology names are case-insensitive and saved as `T1` or
 `T2`. Existing transport, generation, timeout, and lexical flags apply unchanged.
 See the [configuration table](../../README.md#configuration).
 
@@ -39,7 +39,7 @@ field; chunk plans and intermediate summaries are also preserved in task outputs
 ## Preparation and source coverage
 
 T2's CPU preparation task computes the same full-source lexical features as T1,
-then calls [planDocument](../../engine/internal/analysis/planning.go#L110). The plan stores chunking version, every chunk's 1-based index,
+then calls [planDocument](../../engine/internal/analysis/planning.go#L108). The plan stores chunking version, every chunk's 1-based index,
 exact byte range, source text, and the classification representation/provenance.
 Preparation happens inside the scheduled CPU task, not eagerly during loading.
 
@@ -55,7 +55,7 @@ The final document root transitively depends on all its chunks.
 
 ## Bounded per-document classification
 
-[classificationSource](../../engine/internal/analysis/planning.go#L141) uses the full prepared document if it fits `classification-bytes`.
+[classificationSource](../../engine/internal/analysis/planning.go#L139) uses the full prepared document if it fits `classification-bytes`.
 Otherwise it selects UTF-8-safe head, middle, and tail windows, joins them with
 explicit `[...]` omission markers, and records method `head-middle-tail-v1`,
 original byte count, and selected ranges. The complete representation including

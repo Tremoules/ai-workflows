@@ -75,3 +75,13 @@ func selectReady[V any](ready []Task[V], admissible func(Task[V]) bool, policy s
 	}
 	return index
 }
+
+// dependencyInputs snapshots only declared predecessors. Payloads are immutable
+// by contract; copying the outer map gives workers no access to global state.
+func dependencyInputs[V any](task Task[V], outputs Results[V]) Results[V] {
+	input := Results[V]{}
+	for _, dep := range task.DependsOn {
+		input[dep] = outputs[dep]
+	}
+	return input
+}

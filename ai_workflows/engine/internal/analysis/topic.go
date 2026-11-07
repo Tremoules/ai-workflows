@@ -11,19 +11,11 @@ import (
 // complete batch is validated before any new task executes. Only a topic's own
 // summaries/vectors become its dependencies, preserving future parallel overlap.
 func buildTopicTasks(dataset Dataset, membership Classification, model Generator, config lexical.Config, workflowConfig WorkflowConfig) []task {
-	routing := map[string]string{}
-	for _, assignment := range membership.Assignments {
-		routing[assignment.DocumentID] = assignment.TopicID
-	}
+	groups := groupDocuments(dataset, membership)
 	tasks := []task{}
 	termIDs, combineIDs := []string{}, []string{}
 	for _, topic := range dataset.Topics {
-		ids := []string{}
-		for _, document := range dataset.Documents {
-			if routing[document.ID] == topic.ID {
-				ids = append(ids, document.ID)
-			}
-		}
+		ids := groups[topic.ID]
 		summaryDependencies, vectorDependencies := []string{"membership"}, []string{"membership"}
 		for _, id := range ids {
 			summaryDependencies = append(summaryDependencies, "summarize:"+id)
@@ -91,4 +83,22 @@ func buildTopicTasks(dataset Dataset, membership Classification, model Generator
 		return TaskOutput{Report: renderReport(dataset.Topics, summaries, *in["lexical-report"].Lexical, config)}, nil
 	}})
 	return tasks
+}
+
+// groupDocuments preserves configured topic keys (including empty topics) and
+// canonical document order, independently of classification completion arrival.
+func groupDocuments(dataset Dataset, membership Classification) map[string][]string {
+	routing := map[string]string{}
+	for _, assignment := range membership.Assignments {
+		routing[assignment.DocumentID] = assignment.TopicID
+	}
+	groups := map[string][]string{}
+	for _, topic := range dataset.Topics {
+		groups[topic.ID] = []string{}
+	}
+	for _, document := range dataset.Documents {
+		key := routing[document.ID]
+		groups[key] = append(groups[key], document.ID)
+	}
+	return groups
 }

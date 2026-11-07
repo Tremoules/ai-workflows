@@ -45,7 +45,17 @@ makespan when present, otherwise the configured terminal task publication.
 Failure timing includes executor cleanup. Sequential does not emit `Joined`.
 The run-record fixed configuration versions these timing boundaries.
 
-Both concurrent executors reuse `Priorities` to record owned rank/forecast maps
+All concurrent executors reuse `Priorities` to record owned rank/forecast maps
 after initial registration and nonterminal completions. FIFO records no rank
 history. Fork-join placements and region spans remain independent of rank graphs:
 ranks describe logical dependencies and omit additional structural joins.
+
+
+MapReduce uses `MapKey`, `TaskStage`, `StageStart` / `StageEnd` and `Shuffled`.
+Stage spans end after all stage publications, or after joined cleanup on failure;
+the same workers persist across normal stage transitions. Successful shuffle
+events record publication offset, producer/stage, ordered groups and exact input
+count. They do not claim isolated shuffle duration. Snapshots deep-copy nested
+reference slices, task key/stage pointers and stage terminal metadata. Region
+and stage events share the `ScopeEvent` span shape; their semantics remain
+distinct. Other executors emit empty stage/shuffle lists and null task keys.

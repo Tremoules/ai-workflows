@@ -36,8 +36,8 @@ func (c WorkflowConfig) Validate() error {
 		return fmt.Errorf("policy must be fifo or criticalPath")
 	}
 	if c.Policy == "criticalPath" {
-		if c.Executor != "masterWorker" && c.Executor != "forkJoin" {
-			return fmt.Errorf("criticalPath requires masterWorker or forkJoin")
+		if c.Executor != "masterWorker" && c.Executor != "forkJoin" && c.Executor != "mapReducer" {
+			return fmt.Errorf("criticalPath requires a concurrent executor")
 		}
 		if err := c.CostProfile.Validate(); err != nil {
 			return err
@@ -45,11 +45,9 @@ func (c WorkflowConfig) Validate() error {
 	} else if c.CostProfile != (CostProfile{}) {
 		return fmt.Errorf("cost profile requires criticalPath policy")
 	}
-	// Reserve the agreed CLI names without silently running another executor.
+	// Keep agreed CLI names explicit without silently running another executor.
 	switch c.Executor {
-	case "sequential", "masterWorker", "forkJoin":
-	case "mapReducer":
-		return fmt.Errorf("executor %q is not implemented yet; use -executor sequential", c.Executor)
+	case "sequential", "masterWorker", "forkJoin", "mapReducer":
 	default:
 		return fmt.Errorf("executor must be sequential, masterWorker, forkJoin, or mapReducer")
 	}

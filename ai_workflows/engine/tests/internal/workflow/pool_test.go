@@ -15,7 +15,7 @@ import (
 // Channel handshakes, rather than timing assertions, prove that all four worker
 // slots can execute while capacity-blocked inference consumes no worker slot.
 func TestPoolAdmissionAndWorkerBound(t *testing.T) {
-	for _, policy := range []string{"fifo", "criticalPath", "forkJoin", "forkJoin-criticalPath"} {
+	for _, policy := range []string{"fifo", "criticalPath", "forkJoin", "forkJoin-criticalPath", "mapReducer", "mapReducer-criticalPath"} {
 		t.Run(policy, func(t *testing.T) { testPoolAdmission(t, policy) })
 	}
 }
@@ -65,7 +65,27 @@ func testPoolAdmission(t *testing.T, policy string) {
 	finished := make(chan error, 1)
 	go func() {
 		var err error
-		if strings.HasPrefix(policy, "forkJoin") {
+		if strings.HasPrefix(policy, "mapReducer") {
+			ids := []string{}
+			for _, task := range tasks {
+				ids = append(ids, task.ID)
+			}
+			tasks = append(tasks, workflow.Task[string]{ID: "membership", DependsOn: ids, Run: func(context.Context, workflow.Results[string]) (string, error) { return "joined", nil }})
+			plan := workflow.MapReducePlan[string]{Locate: func(d workflow.Descriptor) (workflow.MapPlacement, error) {
+				stage := workflow.Stage{Name: "map", Kind: "map"}
+				if d.ID == "membership" {
+					stage = workflow.Stage{Phase: 1, Name: "shuffle", Kind: "shuffle"}
+				}
+				return workflow.MapPlacement{Stage: stage, Key: "shared"}, nil
+			}, ShuffleTask: "membership", Shuffle: func(string) ([]workflow.KeyGroup, error) {
+				return []workflow.KeyGroup{{Key: "shared", Inputs: ids}}, nil
+			}}
+			name := "fifo"
+			if strings.Contains(policy, "criticalPath") {
+				name = "criticalPath"
+			}
+			_, err = workflow.ExecuteMapReduceWithPolicy(ctx, tasks, 4, 1, plan, workflow.ReadyPolicy[string]{Name: name, Costs: estimates()}, nil)
+		} else if strings.HasPrefix(policy, "forkJoin") {
 			plan := workflow.ForkPlan{Regions: []string{"fork"}, Locate: func(d workflow.Descriptor) (workflow.Placement, error) {
 				lane := 0
 				switch d.ID {

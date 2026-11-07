@@ -1,6 +1,6 @@
-# Shared critical-path selection: pool and fixed fork-join
+# Shared critical-path selection across concurrent executors
 
-Implemented for both concurrent executors on T1/T2, 2026-11-07. This is a ready-task policy, not another
+Implemented for all three concurrent executors on T1/T2, 2026-11-07. This is a ready-task policy, not another
 executor or a change to lexical/inference work. FIFO remains the default.
 
 ## Run
@@ -14,7 +14,7 @@ go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -infere
 
 Use `-policy fifo` for the default pool policy. Sequential accepts only its default
 `fifo` setting (its reference traversal is unchanged); criticalPath requires
-`masterWorker` or `forkJoin`. Substitute `-executor forkJoin` in either command. A cost profile is mandatory for criticalPath and rejected for FIFO rather
+`masterWorker`, `forkJoin` or `mapReducer`. Substitute either executor name in the commands. A cost profile is mandatory for criticalPath and rejected for FIFO rather
 than silently ignored. The supplied [development profile](../../data/costs/README.md)
 is explicitly unmeasured, not a calibrated pilot or benchmark conclusion.
 
@@ -48,8 +48,9 @@ the continuation **after** a node, without counting its cost twice. The graph is
 validated and sums are checked for integer overflow. Unknown task families or
 invalid hypothetical-tail targets are errors, not zero-cost fallback.
 
-[ExecutePoolWithPolicy](../../engine/internal/workflow/pool.go) and
-[ExecuteForkJoinWithPolicy](../../engine/internal/workflow/forkjoin.go) select the greatest
+[ExecutePoolWithPolicy](../../engine/internal/workflow/pool.go),
+[ExecuteForkJoinWithPolicy](../../engine/internal/workflow/forkjoin.go), and
+[ExecuteMapReduceWithPolicy](../../engine/internal/workflow/mapreduce.go) select the greatest
 rank among ready, currently admissible entries. Equal ranks retain ready-queue
 insertion order; that order is unique, so no further task-ID tie occurs in this
 queue representation. Initial/batch readiness uses stable definition order.
@@ -57,10 +58,10 @@ Priority never bypasses dependencies or the inference limit. A high-rank inferen
 task blocked by capacity stays queued while admissible CPU work can advance.
 
 Each executor retains its own coordinator structure, dependency snapshots, Run
-closures, expansion/publication and shutdown path across policies. Both share
+closures, expansion/publication and shutdown path across policies. All share
 `ReadyPolicy` / `readyPolicy` for policy validation, forecasts, rank computation,
 audit snapshots and selection; `PoolPolicy` is a compatibility alias. The existing
-`ExecutePool` and `ExecuteForkJoin` APIs remain FIFO wrappers. No work stealing is added.
+`ExecutePool`, `ExecuteForkJoin` and `ExecuteMapReduce` APIs remain FIFO wrappers. No work stealing is added.
 
 ### Fork-join eligibility and rank interpretation
 
@@ -141,5 +142,21 @@ both policies and prove CPU progress around blocked model capacity.
 [fork-join parity](../../engine/tests/internal/analysis/forkjoin_test.go) compare every
 typed task output and the final report against sequential for both topologies.
 [CLI integration](../../engine/tests/cmd/ai-workflows/cli_test.go) exercises both
-critical-path topologies for both executors, frozen profile identity, and transition from forecast
+critical-path topologies for all three executors, frozen profile identity, and transition from forecast
 tails to the complete graph. All use deterministic/fake models; no GPU is needed.
+
+
+## MapReduce scope
+
+[MapReduce](map-reduce.md) supplies the same shared `ReadyPolicy` and unchanged
+domain forecasts, with candidates restricted to one active phase/round. Future
+stages cannot open early, and priority never changes the frozen shuffle membership,
+T2 grouping or input order. Logical ranks omit stage barriers and resource/worker
+contention, as they omit extra fork-region barriers.
+
+The scheduler identifier is
+`critical-path-map-reduce-stages-conservative-tails-v1`. Stage/shuffle records
+complement the same profile identity and rank-update audit. Shared policy tests
+now run ordering/tie/forecast assertions through all three concurrent executors;
+MapReduce parity/CLI tests exercise both topologies with the complete-graph
+transition after membership publication. Costs remain frozen before execution.

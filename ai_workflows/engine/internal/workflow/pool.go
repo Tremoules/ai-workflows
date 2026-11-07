@@ -17,6 +17,13 @@ func ExecutePool[V any](ctx context.Context, initial []Task[V], workers, inferen
 // ExecutePoolWithPolicy changes ready-task priority only. Admission, expansion,
 // ownership, Run methods and failure shutdown are identical for both policies.
 func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, policy ReadyPolicy[V], onDispatch func(Descriptor)) (Results[V], error) {
+	return executeConcurrent(ctx, initial, workers, inferenceLimit, policy, nil, onDispatch)
+}
+
+// executeConcurrent owns the persistent-worker mechanics shared by the global
+// pool and staged MapReduce. A nonnil controller restricts readiness and routes
+// reducer inputs; it never changes task Run bodies or resource admission.
+func executeConcurrent[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, policy ReadyPolicy[V], stages *mapReduceState[V], onDispatch func(Descriptor)) (_ Results[V], runError error) {
 	selection, err := newReadyPolicy(policy, metrics.FromContext(ctx))
 	if err != nil {
 		return nil, err
@@ -27,6 +34,12 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 	if _, err := Order(initial); err != nil {
 		return nil, err
 	}
+	if stages != nil {
+		var zero V
+		if err := stages.accept(initial, nil, zero, nil); err != nil {
+			return nil, err
+		}
+	}
 	workCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	recorder := metrics.FromContext(ctx)
@@ -35,6 +48,9 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 	for _, task := range tasks {
 		d := Describe(task)
 		recorder.Register(d.ID, string(d.Resource), d.DependsOn)
+		if stages != nil {
+			stages.observe(task)
+		}
 	}
 	// Each idle worker receives at most one job. Buffered completions let workers
 	// finish even while the coordinator is validating an expansion or shutting down.
@@ -56,6 +72,9 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 			metrics.TaskFinished(completion.ctx, err)
 		}
 		region.wait()
+		if stages != nil {
+			stages.close(ctx, runError)
+		}
 	}()
 	idle := make([]int, workers)
 	for i := range idle {
@@ -73,6 +92,12 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 			if state[task.ID] != "" {
 				continue
 			}
+			if stages != nil {
+				if !stages.allows(task) {
+					continue
+				}
+				stages.observe(task)
+			}
 			eligible := true
 			for _, dependency := range task.DependsOn {
 				if _, ok := results[dependency]; !ok {
@@ -86,6 +111,9 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 				recorder.Ready(task.ID)
 			}
 		}
+	}
+	if stages != nil {
+		stages.advance(ctx, tasks, results, workers)
 	}
 	enqueue()
 	observeCapacity()
@@ -112,9 +140,14 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 			}
 			ready = append(ready[:index], ready[index+1:]...)
 			recorder.Capacity(task.ID, false)
-			inputs := Results[V]{}
-			for _, dependency := range task.DependsOn {
-				inputs[dependency] = results[dependency]
+			var inputs Results[V]
+			if stages != nil {
+				inputs, err = stages.inputs(task, results)
+				if err != nil {
+					return results, err
+				}
+			} else {
+				inputs = dependencyInputs(task, results)
 			}
 			worker := idle[0]
 			idle = idle[1:]
@@ -150,11 +183,19 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 		}
 		if err == nil {
 			var additions []Task[V]
-			tasks, additions, err = expandTasks(tasks, completion.task, completion.value)
+			var candidate []Task[V]
+			candidate, additions, err = expandTasks(tasks, completion.task, completion.value)
+			if err == nil && stages != nil {
+				err = stages.accept(candidate, &completion.task, completion.value, results)
+			}
 			if err == nil {
+				tasks = candidate
 				for _, addition := range additions {
 					d := Describe(addition)
 					recorder.Register(d.ID, string(d.Resource), d.DependsOn)
+					if stages != nil {
+						stages.observe(addition)
+					}
 				}
 				results[completion.task.ID] = completion.value
 				state[completion.task.ID] = "completed"
@@ -163,6 +204,9 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 		metrics.TaskFinished(completion.ctx, err)
 		if err != nil {
 			return results, err
+		}
+		if stages != nil {
+			stages.advance(ctx, tasks, results, workers)
 		}
 		enqueue()
 		observeCapacity()

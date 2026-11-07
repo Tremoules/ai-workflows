@@ -48,7 +48,7 @@ func TestCLIRecords(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
-	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "fork-critical-T1", "fork-critical-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
+	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "fork-critical-T1", "fork-critical-T2", "map-T1", "map-T2", "map-critical-T1", "map-critical-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
 		t.Run(mode, func(t *testing.T) {
 			input := t.TempDir()
 			output := t.TempDir()
@@ -99,7 +99,7 @@ func TestCLIRecords(t *testing.T) {
 			}))
 			defer server.Close()
 			topology := "T1"
-			if mode == "T2" || mode == "pool-T2" || mode == "fork-T2" || mode == "fork-critical-T2" || mode == "pool-critical-T2" {
+			if strings.HasSuffix(mode, "-T2") || mode == "T2" || mode == "pool-T2" || mode == "fork-T2" || mode == "fork-critical-T2" || mode == "pool-critical-T2" {
 				topology = "T2"
 			}
 			args := []string{"-executor", "sequential", "-topology", topology, "-dataset", input, "-output", output, "-ollama-url", server.URL, "-model", "fake", "-chunk-bytes", "80", "-classification-bytes", "64", "-top-terms", "7"}
@@ -112,13 +112,16 @@ func TestCLIRecords(t *testing.T) {
 			if strings.HasPrefix(mode, "fork-") {
 				args = append(args, "-executor", "forkJoin", "-workers", "4", "-inference-limit", "2")
 			}
+			if strings.HasPrefix(mode, "map-") {
+				args = append(args, "-executor", "mapReducer", "-workers", "4", "-inference-limit", "2")
+			}
 			if mode == "local-budget" {
 				args = append(args, "-context", "1024", "-max-tokens", "128")
 			}
 			command := exec.Command(binary, args...)
 			command.Dir = module
 			console, runError := command.CombinedOutput()
-			success := strings.HasPrefix(mode, "fork-") || mode == "T1" || mode == "T2" || strings.HasPrefix(mode, "pool-")
+			success := strings.HasPrefix(mode, "map-") || strings.HasPrefix(mode, "fork-") || mode == "T1" || strings.HasSuffix(mode, "-T2") || mode == "T2" || strings.HasPrefix(mode, "pool-")
 			if (runError == nil) != success {
 				t.Fatalf("CLI status %v\n%s", runError, console)
 			}
@@ -134,7 +137,7 @@ func TestCLIRecords(t *testing.T) {
 			if err := analysis.DecodeJSON(data, &record); err != nil {
 				t.Fatal(err)
 			}
-			if record.Config.Workflow.Topology != topology || (record.Config.Workflow.Executor != "sequential" && record.Config.Workflow.Executor != "masterWorker" && record.Config.Workflow.Executor != "forkJoin") || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
+			if record.Config.Workflow.Topology != topology || (record.Config.Workflow.Executor != "mapReducer" && record.Config.Workflow.Executor != "sequential" && record.Config.Workflow.Executor != "masterWorker" && record.Config.Workflow.Executor != "forkJoin") || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
 				t.Fatal("CLI snapshot lost defaults, overrides, or metadata")
 			}
 			if record.Metrics.ArtifactSaveNS != nil && !success {
@@ -155,6 +158,12 @@ func TestCLIRecords(t *testing.T) {
 				expectedPolicy = "fifo-static-regions-v1"
 				if strings.Contains(mode, "critical") {
 					expectedPolicy = "critical-path-static-regions-conservative-tails-v1"
+				}
+			}
+			if strings.HasPrefix(mode, "map-") {
+				expectedPolicy = "fifo-map-reduce-stages-v1"
+				if strings.Contains(mode, "critical") {
+					expectedPolicy = "critical-path-map-reduce-stages-conservative-tails-v1"
 				}
 			}
 			if strings.Contains(mode, "critical") {
@@ -180,6 +189,24 @@ func TestCLIRecords(t *testing.T) {
 				for _, task := range record.Metrics.Tasks {
 					if task.RegionID == nil || task.PartitionID == nil || task.WorkerID == nil || *task.PartitionID != *task.WorkerID {
 						t.Fatal("work migrated between partitions")
+					}
+				}
+			}
+			if strings.HasPrefix(mode, "map-") {
+				if record.Config.Fixed.StagePlan != "keyed-bulk-stages-v1" || *record.Config.SchedulerPolicy != expectedPolicy || len(record.Metrics.Shuffles) != 1 || len(record.Metrics.Stages) < 6 || record.Metrics.WorkersJoinedNS == nil {
+					t.Fatal("missing map-reduce identity or stage/shuffle observations")
+				}
+				for i, event := range record.Metrics.Stages {
+					if event.Status != "completed" || event.FinishedNS == nil {
+						t.Fatal("incomplete stage")
+					}
+					if i > 0 && *record.Metrics.Stages[i-1].FinishedNS > event.StartedNS {
+						t.Fatal("stage barrier bypassed")
+					}
+				}
+				for _, task := range record.Metrics.Tasks {
+					if task.StageID == nil || task.MapReduceKey == nil || task.PartitionID != nil || task.RegionID != nil {
+						t.Fatal("invalid map-reduce task observations")
 					}
 				}
 			}

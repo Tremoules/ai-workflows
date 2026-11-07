@@ -9,7 +9,7 @@ import (
 	"ai_workflows/internal/workflow"
 )
 
-// buildSourceAnalysisTasks is the reusable CPU side graph for both T1 and future
+// buildSourceAnalysisTasks is the reusable CPU side graph for T1 and
 // T2. It consumes per-document preparation, independently of model summaries and
 // topic routing. Input documents are already in canonical ID order.
 func buildSourceAnalysisTasks(dataset Dataset, config lexical.Config) []task {

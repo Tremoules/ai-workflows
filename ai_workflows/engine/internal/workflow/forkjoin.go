@@ -184,10 +184,7 @@ func ExecuteForkJoinWithPolicy[V any](ctx context.Context, initial []Task[V], wo
 					}
 					ready = append(ready[:index], ready[index+1:]...)
 					recorder.Capacity(task.ID, false)
-					input := Results[V]{}
-					for _, dep := range task.DependsOn {
-						input[dep] = results[dep]
-					}
+					input := dependencyInputs(task, results)
 					lane := positions[task.ID].Partition
 					busy[lane] = true
 					active++

@@ -10,7 +10,7 @@ It follows shared main/preflight, every package, sequential T1/T2, metrics and
 persistence, with complete example traces and declaration/test indexes.
 
 Reviewed 2026-11-07. Mixed T1 and T2 sequential references are implemented.
-Persistent worker pool and fixed fork-join support both topologies; MapReduce remains future work.
+Persistent worker pool, fixed fork-join and MapReduce support both topologies and policies.
 
 ## Implementation guides
 
@@ -20,11 +20,11 @@ Persistent worker pool and fixed fork-join support both topologies; MapReduce re
 | Sequential T2 | Implemented nested hierarchy with shared CPU analysis | [Sequential T2 walkthrough](engine/sequential-t2.md) |
 | Persistent worker pool, T1/T2 | Implemented, FIFO / critical path | [Pool walkthrough](engine/persistent-pool.md) |
 | Fixed fork-join, T1/T2 | Implemented, FIFO / critical path, fixed lanes and four regions | [Fork-join walkthrough](engine/fixed-fork-join.md) |
-| MapReduce, T1/T2 | Planned | Guides will accompany implementation |
+| MapReduce, T1/T2 | Implemented, FIFO / critical path, keyed bulk stages | [MapReduce walkthrough](engine/map-reduce.md) |
 
 The CLI selects these independently with `-executor sequential|masterWorker|forkJoin|mapReducer`
 and `-topology T1|T2` (choose one value per flag). Defaults are `sequential`
-and `T1`. Sequential, masterWorker and forkJoin are implemented; mapReducer returns an explicit error. `masterWorker` means the persistent worker pool, `forkJoin` the
+and `T1`. All four executors are implemented. `masterWorker` means the persistent worker pool, `forkJoin` the
 fixed fork-join strategy, and `mapReducer` MapReduce. Successful artifacts record
 the selection in `workflow_config.executor`.
 
@@ -153,11 +153,11 @@ docs/
     persistent-pool.md         Global ready queue, workers, admission, shutdown
     critical-path.md           Frozen costs, ranks and unresolved routing
     fixed-fork-join.md          Fixed lanes, region forks/joins, both policies
+    map-reduce.md              Bulk stages, keyed shuffle, both policies
     ...                        Future executor/topology walkthroughs
 ```
 
-Sequential, pool and fixed fork-join guides above exist. A future MapReduce guide
-will accompany its implementation. Keep shared contracts here; put task counts,
+Guides for all current executor/topology combinations above exist. Keep shared contracts here; put task counts,
 execution order, executor-specific synchronization, examples, and source-line
 references in the appropriate detailed guide. Update both status and links when
 adding a guide, and refresh source anchors when code moves.
@@ -169,7 +169,9 @@ experimental plans and future capabilities.
 
 ## Ready-task policies
 
-The pool and fixed fork-join support FIFO and [critical-path selection](engine/critical-path.md).
-Both use the same rank/forecast component; fork-join filters candidates to the
-current region and idle assigned lanes before priority selection. Logical ranks
+All concurrent executors support FIFO and [critical-path selection](engine/critical-path.md).
+They use the same rank/forecast component; fork-join filters candidates to the
+current region and idle assigned lanes before priority selection. MapReduce
+filters candidates to its active bulk stage and routes topic leaves through an
+accepted keyed shuffle. Logical ranks
 do not include its extra executor barriers or predict a resource-constrained schedule. Critical path requires frozen positive family estimates, uses conservative continuations for unresolved routing, and records rank changes; it never changes readiness dependencies.

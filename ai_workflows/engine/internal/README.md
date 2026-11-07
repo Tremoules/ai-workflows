@@ -1,7 +1,7 @@
 # Internal packages
 
 Mixed T1 and T2 sequential workflows are implemented. [Parallel executors](../../docs/strategy.md)
-now include the persistent pool and fixed fork-join for T1/T2; MapReduce remains planned. See the [engine overview](../../docs/engine.md) for shared contracts and
+include the persistent pool, fixed fork-join and MapReduce for T1/T2. See the [engine overview](../../docs/engine.md) for shared contracts and
 the [sequential T1](../../docs/engine/sequential-t1.md) and
 [sequential T2](../../docs/engine/sequential-t2.md) guides for source references.
 
@@ -99,6 +99,18 @@ for its additional barriers, placements and shared worker/policy helpers.
 
 analysis/priority.go owns cost-profile preflight and domain future-tail forecasts;
 workflow/priority.go owns ReadyPolicy, shared coordinator policy state and reusable
-upward ranks. Pool and fixed fork-join execute either FIFO or criticalPath without
+upward ranks. All concurrent executors use FIFO or criticalPath without
 copying task implementations. Eligibility remains executor-specific; frozen
 fork-join placement/regions constrain priority without altering logical ranks. See the [policy guide](../../docs/engine/critical-path.md).
+
+
+## MapReduce ownership
+
+`analysis/mapreduce.go` maps shared descriptors to ordered phases/rounds and
+builds keyed summary-reference groups using the same `groupDocuments` helper as
+topic construction. `workflow/mapreduce.go` owns stage and shuffle validation,
+barriers and keyed input routing. It uses the persistent `executeConcurrent`
+coordinator shared with the pool. Workers are dynamically assigned within one
+stage and do not own keys or global result/index maps. Topic reducers receive
+shuffled leaves, same-key intermediates and declared membership gates.
+See the [source walkthrough](../../docs/engine/map-reduce.md).

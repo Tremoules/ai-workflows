@@ -1,6 +1,6 @@
 # Run records and measurements
 
-Implemented for sequential, persistent-pool and fixed fork-join T1/T2, reviewed 2026-11-07. The same recording hooks
+Implemented for sequential, persistent-pool, fixed fork-join and MapReduce T1/T2, reviewed 2026-11-07. The same recording hooks
 are designed for future parallel executors. This guide supersedes the original
 run-record design draft; benchmark campaigns and hardware utilization
 remain future work. Scheduler observations are implemented.
@@ -249,3 +249,29 @@ publication with no workers-joined event. Older pool manifests without the timin
 marker used report publication; comparisons must account for the boundary change.
 Failure timing includes executor cleanup. Schema 1 gains additive fields;
 consumers should tolerate absent fields in older manifests.
+
+
+## MapReduce stages and shuffle
+
+The [MapReduce guide](engine/map-reduce.md) freezes the implemented task mapping
+and extra barriers. `fixed.stage_plan=keyed-bulk-stages-v1` and
+`fixed.partition_rule=keyed-topic-groups-no-worker-affinity-v1` distinguish this
+structure. Scheduler identity is `fifo-map-reduce-stages-v1` or
+`critical-path-map-reduce-stages-conservative-tails-v1`.
+
+`metrics.stages` records observed one-based ID, name/kind, zero-based phase/round,
+worker count, start/end, status/error. Workers persist between stage spans.
+Per-task `stage_id` is assigned on activation; `map_reduce_key` records logical
+ownership independently of worker assignment. Stage readiness excludes waiting
+at earlier barriers. Fixed-region/partition fields remain null for this executor.
+
+`metrics.shuffles` records accepted publication offset, membership producer,
+stage ID, ordered key/input-reference groups and exact `input_count`. Empty topics
+remain explicit empty groups. Snapshot copies own nested slices/pointers.
+An invalid shuffle is not published. Shuffle validation/index work contributes
+to producer terminal duration, its stage and makespan; no isolated shuffle
+duration or byte-transfer measurement is inferred.
+
+These additive schema-1 fields are empty/null for other executors; older manifests
+may omit them. Existing results/report schemas, request coverage, logical task
+counts and `workflow-joined-v2` measurement boundaries remain unchanged.

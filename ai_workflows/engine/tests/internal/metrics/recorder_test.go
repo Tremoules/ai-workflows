@@ -179,3 +179,32 @@ func TestJoinedTimingAndRegionOwnership(t *testing.T) {
 		t.Fatal("region snapshot aliases recorder")
 	}
 }
+
+// Stage/shuffle snapshots own nested input slices, span pointers and task keys.
+func TestStageAndShuffleSnapshotOwnership(t *testing.T) {
+	now := int64(0)
+	r := metrics.New(func() time.Time { return time.Unix(0, now) })
+	r.Begin()
+	r.StageStart(1, "map", "map", 0, 0, 4)
+	r.Register("doc", "cpu", nil)
+	r.MapKey("doc", "topic")
+	r.TaskStage("doc", 1)
+	groups := []metrics.ShuffleGroup{{Key: "topic", Inputs: []string{"doc"}}}
+	now = 10
+	r.Shuffled("membership", 1, groups)
+	groups[0].Inputs[0] = "changed"
+	now = 20
+	r.StageEnd(1, context.Background(), nil)
+	s := r.Snapshot()
+	if s.Shuffles[0].InputCount != 1 || s.Shuffles[0].Groups[0].Inputs[0] != "doc" || *s.Stages[0].FinishedNS != 20 {
+		t.Fatal("observation lost ownership or timing")
+	}
+	s.Shuffles[0].Groups[0].Inputs[0] = "mutated"
+	*s.Stages[0].FinishedNS = 99
+	*s.Tasks[0].MapReduceKey = "mutated"
+	*s.Tasks[0].StageID = 99
+	again := r.Snapshot()
+	if again.Shuffles[0].Groups[0].Inputs[0] != "doc" || *again.Stages[0].FinishedNS != 20 || *again.Tasks[0].MapReduceKey != "topic" || *again.Tasks[0].StageID != 1 {
+		t.Fatal("snapshot aliases recorder")
+	}
+}

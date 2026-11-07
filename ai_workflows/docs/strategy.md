@@ -1,12 +1,12 @@
 # Agreed experimental strategy
 
-Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports FIFO and criticalPath on T1/T2. [Fixed fork-join](engine/fixed-fork-join.md) supports FIFO and criticalPath on both topologies, with frozen branch lanes and four explicit region joins. Domain/CPU/model methods, worker running, policy selection and recording are shared. MapReduce and benchmark campaigns remain future work.
+Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports FIFO and criticalPath on T1/T2. [Fixed fork-join](engine/fixed-fork-join.md) supports FIFO and criticalPath on both topologies, with frozen branch lanes and four explicit region joins. Domain/CPU/model methods, worker running, policy selection and recording are shared. [MapReduce](engine/map-reduce.md) now supports both topologies and policies with persistent workers, explicit bulk stages and a keyed summary shuffle. Controlled benchmark campaigns remain future work.
 
 Agreed on 2026-10-20; scope revised on 2026-10-22 for the approximately six-week
 delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
-Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool and fixed fork-join with both policies are implemented; MapReduce and
-benchmark infrastructure are future work. See [engine.md](engine.md)
+Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool, fixed fork-join and MapReduce with both policies are implemented;
+benchmark infrastructure remains future work. See [engine.md](engine.md)
 for shared architecture, [sequential T1](engine/sequential-t1.md) for current
 behavior, and [design.md](design.md) for background and the relationship
 to the submitted proposal and Gustavo's feedback.
@@ -605,3 +605,22 @@ contention; these remain separate execution constraints.
 Concurrent makespan now includes all worker joins and is versioned as
 `workflow-joined-v2`. Older pool records stopped at report publication. Match
 measurement boundaries when comparing runs.
+
+## MapReduce implementation decisions
+
+[MapReduce](engine/map-reduce.md) now implements the agreed third strategy with
+one persistent worker set and shared policy/admission/coordinator mechanics.
+The frozen `keyed-bulk-stages-v1` plan maps document work, optional T2 document
+rounds/roots, shuffle/corpus, vectors, pairs, lexical reductions, T2 topic rounds,
+topic roots and presentation to ordered stages. Groups/order/tasks are identical
+to the reference; stage-wide barriers are additional execution constraints.
+
+Membership publishes a canonical keyed index of document-summary references,
+including empty topics. Topic reducers actually read leaves through their key's
+index and may consume only same-key intermediate reducers. Worker assignment
+remains dynamic within the active stage; keys do not pin workers. The shared
+grouping helper supplies both domain topic construction and shuffle membership.
+CPU topic terms still read original vectors. Stage spans, keys, exact shuffle
+references/counts, policy identity and joined timing are recorded. The guide
+details all added barriers, source references and tests. Critical-path ranks
+remain logical-DAG estimates and do not encode stage barriers/resource contention.

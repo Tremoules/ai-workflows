@@ -50,8 +50,17 @@ go run ./cmd/ai-workflows -executor masterWorker -topology T1 -workers 4 -infere
 go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2
 ```
 
-Both topologies work with either executor. The [persistent pool](../docs/engine/persistent-pool.md)
+Both topologies work with all concurrent executors. The [persistent pool](../docs/engine/persistent-pool.md)
 supports FIFO and criticalPath; [fixed fork-join](../docs/engine/fixed-fork-join.md)
 supports FIFO and criticalPath with frozen branch lanes and explicit region joins.
-For either concurrent executor, criticalPath requires `-policy criticalPath` plus
+For every concurrent executor, criticalPath requires `-policy criticalPath` plus
 `-cost-profile ../data/costs/development.json` (illustrative, unmeasured costs).
+
+
+```sh
+go run ./cmd/ai-workflows -executor mapReducer -topology T1 -workers 4 -inference-limit 2
+go run ./cmd/ai-workflows -executor mapReducer -topology T2 -workers 4 -inference-limit 2
+```
+
+The [MapReduce guide](../docs/engine/map-reduce.md) covers FIFO/criticalPath,
+persistent workers, explicit stages, keyed shuffle and reduction input isolation.

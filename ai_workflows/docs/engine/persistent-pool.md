@@ -2,7 +2,7 @@
 
 Implemented 2026-11-07. This is `-executor masterWorker`, the persistent-pool
 strategy, using the same domain task graph and task bodies as sequential execution.
-Both topologies are supported. [Fixed fork-join](fixed-fork-join.md) supports FIFO and criticalPath; MapReduce remains future work. [Critical-path selection](critical-path.md) is implemented as an alternative pool policy.
+Both topologies are supported. [Fixed fork-join](fixed-fork-join.md) supports FIFO and criticalPath; [MapReduce](map-reduce.md) supports both policies through a keyed stage controller sharing the persistent coordinator. [Critical-path selection](critical-path.md) is implemented as an alternative pool policy.
 
 ## Run
 
@@ -178,3 +178,14 @@ Successful concurrent makespan now ends after all workers are joined, using
 It still excludes later domain result collection and persistence. Older pool
 records ended at report publication; their missing timing marker identifies the
 previous boundary. Task Run and publication spans retain their existing meanings.
+
+
+## MapReduce coordinator reuse
+
+`ExecutePoolWithPolicy` now delegates its unchanged global-ready scheduling to
+the common `executeConcurrent` implementation in `pool.go`. MapReduce supplies a
+separate controller that validates placements, restricts readiness to one bulk
+stage, validates/publishes a keyed shuffle and routes reducer inputs through it.
+A nil controller preserves global pool behavior. Workers, inference admission,
+policy state, dependency snapshots, expansion/publication and joined shutdown are
+shared. Fixed fork-join retains its separate fixed-lane/region coordinator.

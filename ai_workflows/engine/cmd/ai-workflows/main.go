@@ -1,4 +1,4 @@
-// Command ai-workflows runs document analysis using sequential, pooled or fixed fork-join execution.
+// Command ai-workflows runs document analysis using sequential, pooled, fixed fork-join or MapReduce execution.
 package main
 
 import (
@@ -40,7 +40,7 @@ func run() error {
 	workflowDefaults := analysis.DefaultWorkflowConfig()
 	policyName := flag.String("policy", workflowDefaults.Policy, "Ready policy: fifo or criticalPath (concurrent executors)")
 	costPath := flag.String("cost-profile", "", "Frozen JSON family estimates required for criticalPath")
-	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (mapReducer is not implemented)")
+	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (all support T1 and T2)")
 	workers := flag.Int("workers", workflowDefaults.Workers, "Concurrent task worker goroutines (sequential requires 1)")
 	inferenceLimit := flag.Int("inference-limit", workflowDefaults.InferenceLimit, "Maximum concurrently admitted inference tasks (separate from Ollama server parallelism)")
 	topology := flag.String("topology", workflowDefaults.Topology, "Workload topology: T1 or T2")

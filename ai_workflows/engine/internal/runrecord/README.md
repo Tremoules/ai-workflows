@@ -36,3 +36,10 @@ also records its frozen partition rule and task/region observations. The additiv
 `fixed.timing_boundary` identifies report-publication timing for sequential and
 joined-worker timing for current concurrent runs. See the
 [fork-join guide](../../../docs/engine/fixed-fork-join.md) for placement and barriers.
+
+
+MapReduce adds `fixed.stage_plan=keyed-bulk-stages-v1`, a keyed grouping rule and
+stage-scoped FIFO/critical-path scheduler identity. Its task keys, stage spans
+and successful shuffle references/counts are additive metrics fields. All
+concurrent runs retain joined-worker timing. See the
+[MapReduce guide](../../../docs/engine/map-reduce.md).

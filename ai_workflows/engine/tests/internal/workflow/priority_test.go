@@ -25,7 +25,7 @@ func TestCriticalPathRanksAndSelection(t *testing.T) {
 	if ranks["prepare:a"] != 141 || ranks["corpus"] != 2 {
 		t.Fatalf("wrong ranks: %v", ranks)
 	}
-	for _, executor := range []string{"masterWorker", "forkJoin"} {
+	for _, executor := range []string{"masterWorker", "forkJoin", "mapReducer"} {
 		for _, name := range []string{"fifo", "criticalPath"} {
 			order := []string{}
 			_, err := executePolicyExecutor(context.Background(), executor, tasks, workflow.ReadyPolicy[string]{Name: name, Costs: estimates()}, func(d workflow.Descriptor) { order = append(order, d.ID) })
@@ -52,7 +52,7 @@ func TestCriticalPathRanksAndSelection(t *testing.T) {
 func TestCriticalPathTiesForecastAndSnapshot(t *testing.T) {
 	work := func(context.Context, workflow.Results[string]) (string, error) { return "ok", nil }
 	tasks := []workflow.Task[string]{{ID: "vector:b", Run: work}, {ID: "vector:a", Run: work}}
-	for _, executor := range []string{"masterWorker", "forkJoin"} {
+	for _, executor := range []string{"masterWorker", "forkJoin", "mapReducer"} {
 		r := metrics.New(nil)
 		r.Begin()
 		ctx := metrics.WithRecorder(context.Background(), r)
@@ -89,6 +89,12 @@ func TestCriticalPathTiesForecastAndSnapshot(t *testing.T) {
 // The same policy assertions run through each public executor without copying
 // ranking logic. A single fixed lane isolates priority from placement effects.
 func executePolicyExecutor(ctx context.Context, executor string, tasks []workflow.Task[string], policy workflow.ReadyPolicy[string], dispatch func(workflow.Descriptor)) (workflow.Results[string], error) {
+	if executor == "mapReducer" {
+		plan := workflow.MapReducePlan[string]{Locate: func(workflow.Descriptor) (workflow.MapPlacement, error) {
+			return workflow.MapPlacement{Stage: workflow.Stage{Name: "policy", Kind: "map"}, Key: "shared"}, nil
+		}, ShuffleTask: tasks[len(tasks)-1].ID, Shuffle: func(string) ([]workflow.KeyGroup, error) { return []workflow.KeyGroup{}, nil }}
+		return workflow.ExecuteMapReduceWithPolicy(ctx, tasks, 1, 1, plan, policy, dispatch)
+	}
 	if executor == "forkJoin" {
 		plan := workflow.ForkPlan{Regions: []string{"policy"}, Locate: func(workflow.Descriptor) (workflow.Placement, error) {
 			return workflow.Placement{}, nil

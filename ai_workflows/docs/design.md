@@ -1,9 +1,9 @@
 # Execution strategies and measurement roadmap
 
-Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports FIFO and criticalPath on T1/T2. [Fixed fork-join](engine/fixed-fork-join.md) supports FIFO and criticalPath on both topologies, with frozen branch lanes and four explicit region joins. Domain/CPU/model methods, worker running, policy selection and recording are shared. MapReduce and benchmark campaigns remain future work.
+Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports FIFO and criticalPath on T1/T2. [Fixed fork-join](engine/fixed-fork-join.md) supports FIFO and criticalPath on both topologies, with frozen branch lanes and four explicit region joins. Domain/CPU/model methods, worker running, policy selection and recording are shared. [MapReduce](engine/map-reduce.md) now supports both topologies and policies with persistent workers, explicit bulk stages and a keyed summary shuffle. Controlled benchmark campaigns remain future work.
 
-Status reviewed on 2026-11-07: mixed T1 and T2 sequential are implemented. Persistent pool and fixed fork-join with both policies support both topologies. MapReduce and
-controlled measurements remain future work. This
+Status reviewed on 2026-11-07: mixed T1 and T2 sequential are implemented. Persistent pool, fixed fork-join and MapReduce with both policies support both topologies.
+Controlled measurements remain future work. This
 document describes future approaches and evaluation, not completed experiments.
 For shared architecture, see [engine.md](engine.md). For current execution and
 source references, see [sequential T1](engine/sequential-t1.md).
@@ -18,13 +18,13 @@ validated classification releases its document/chunk summaries. Topic combinatio
 waits for all classifications to finalize membership and for its own summaries.
 The current engine now implements this contract sequentially for mixed T1;
 T2 implements explicit chunks and bounded hierarchical aggregation. Both
-topologies support the pool and fixed fork-join with both policies.
+topologies support the pool, fixed fork-join and MapReduce with both policies.
 Required strategies are persistent worker pool, fixed fork-join, and MapReduce.
 Fresh-goroutine master-worker and dynamic fork-join are optional extensions.
 The [mixed workload](mixed-workload.md) adds CPU lexical analysis alongside model
 calls; the future report joins important terms, overlap/duplicate candidates, and
 AI topic summaries. The mixed T1 sequential reference now implements these
-features; T2 reuses them with hierarchical inference. MapReduce and controlled evaluation remain future work. Evaluation is split into
+features; T2 reuses them with hierarchical inference. Controlled evaluation remains future work. Evaluation is split into
 controlled CPU, mixed analysis, and separate
 inference-capacity tracks rather than a full cross-product of every parameter.
 
@@ -65,7 +65,7 @@ walkthroughs describe actual source and behavior; the [engine overview](engine.m
 | Loading, classification, summaries, topic combination, saved report | Implemented. |
 | Persistent worker pool | Implemented on T1/T2 with FIFO admission-aware dispatch. |
 | Fixed fork–join | Implemented FIFO/criticalPath, frozen branch lanes and four explicit joins. |
-| MapReduce | Planned; not implemented. |
+| MapReduce | Implemented FIFO/criticalPath with bulk stage barriers and keyed summary routing. |
 | Fresh-goroutine master–worker, dynamic fork–join | Optional only, outside required scope. |
 | CPU lexical features, similarity/duplicate findings, mixed T1 report | Implemented sequentially. |
 | T2 chunking and grouped hierarchical aggregation | Implemented sequentially, with explicit classification excerpts and Go singleton joins. |
@@ -394,3 +394,22 @@ contention; these remain separate execution constraints.
 Concurrent makespan now includes all worker joins and is versioned as
 `workflow-joined-v2`. Older pool records stopped at report publication. Match
 measurement boundaries when comparing runs.
+
+## MapReduce implementation decisions
+
+[MapReduce](engine/map-reduce.md) now implements the agreed third strategy with
+one persistent worker set and shared policy/admission/coordinator mechanics.
+The frozen `keyed-bulk-stages-v1` plan maps document work, optional T2 document
+rounds/roots, shuffle/corpus, vectors, pairs, lexical reductions, T2 topic rounds,
+topic roots and presentation to ordered stages. Groups/order/tasks are identical
+to the reference; stage-wide barriers are additional execution constraints.
+
+Membership publishes a canonical keyed index of document-summary references,
+including empty topics. Topic reducers actually read leaves through their key's
+index and may consume only same-key intermediate reducers. Worker assignment
+remains dynamic within the active stage; keys do not pin workers. The shared
+grouping helper supplies both domain topic construction and shuffle membership.
+CPU topic terms still read original vectors. Stage spans, keys, exact shuffle
+references/counts, policy identity and joined timing are recorded. The guide
+details all added barriers, source references and tests. Critical-path ranks
+remain logical-DAG estimates and do not encode stage barriers/resource contention.

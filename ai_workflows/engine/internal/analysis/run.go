@@ -95,7 +95,7 @@ func RunWithConfig(ctx context.Context, dataset Dataset, model Generator, config
 	return RunConfigured(ctx, dataset, model, config, DefaultWorkflowConfig(), onStart)
 }
 
-// RunConfigured selects sequential, pooled or fixed fork-join execution. Both topologies share CPU work,
+// RunConfigured selects sequential, pooled, fixed fork-join or MapReduce execution. Both topologies share CPU work,
 // typed results, membership validation, and reports. Only inference aggregation
 // and T2's explicit classification representation/chunk plan differ.
 func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config lexical.Config, workflowConfig WorkflowConfig, onStart func(string)) (result Result, runError error) {
@@ -135,7 +135,7 @@ func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config
 	}
 	var outputs inputs
 	var err error
-	// Both concurrent executors receive the same frozen policy and forecast.
+	// All concurrent executors receive the same frozen policy and forecast.
 	// Each executor separately restricts which ready tasks it can dispatch.
 	policy := workflow.ReadyPolicy[TaskOutput]{Name: workflowConfig.Policy, Costs: workflowConfig.CostProfile.Costs}
 	if workflowConfig.Policy == "criticalPath" {
@@ -145,6 +145,8 @@ func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config
 		outputs, err = workflow.ExecutePoolWithPolicy(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, policy, onDispatch)
 	} else if workflowConfig.Executor == "forkJoin" {
 		outputs, err = workflow.ExecuteForkJoinWithPolicy(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, fixedForkPlan(dataset, workflowConfig.Workers), policy, onDispatch)
+	} else if workflowConfig.Executor == "mapReducer" {
+		outputs, err = workflow.ExecuteMapReduceWithPolicy(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, mapReducePlan(dataset, workflowConfig), policy, onDispatch)
 	} else {
 		outputs, err = workflow.Execute(ctx, tasks, onDispatch)
 	}

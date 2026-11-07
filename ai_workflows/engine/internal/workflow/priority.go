@@ -43,7 +43,7 @@ func (c Costs) Validate() error {
 	return nil
 }
 
-// ReadyPolicy separates task priority from executor eligibility. Both concurrent
+// ReadyPolicy separates task priority from executor eligibility. All concurrent
 // executors use frozen estimates and the same domain forecast; fixed lane/region
 // restrictions are applied before this policy chooses among admissible tasks.
 type ReadyPolicy[V any] struct {
