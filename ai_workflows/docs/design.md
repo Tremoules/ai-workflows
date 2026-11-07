@@ -1,6 +1,8 @@
 # Execution strategies and measurement roadmap
 
-Status reviewed on 2026-10-22: mixed T1 and T2 sequential are implemented. Parallel
+Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports T1/T2 using the same domain and CPU methods, FIFO admission-aware dispatch, worker/inference bounds, and joined shutdown. Remaining planned features below are not implied implemented.
+
+Status reviewed on 2026-11-07: mixed T1 and T2 sequential are implemented. Persistent pool supports both topologies. Remaining parallel
 executors and measurements remain future work. This
 document describes future approaches and evaluation, not completed experiments.
 For shared architecture, see [engine.md](engine.md). For current execution and
@@ -61,7 +63,8 @@ walkthroughs describe actual source and behavior; the [engine overview](engine.m
 | --- | --- |
 | Generic tasks, graph validation, sequential execution | Implemented. |
 | Loading, classification, summaries, topic combination, saved report | Implemented. |
-| Persistent worker pool, fixed fork–join, MapReduce | Three required parallel strategies; not implemented. |
+| Persistent worker pool | Implemented on T1/T2 with FIFO admission-aware dispatch. |
+| Fixed fork–join, MapReduce | Planned; not implemented. |
 | Fresh-goroutine master–worker, dynamic fork–join | Optional only, outside required scope. |
 | CPU lexical features, similarity/duplicate findings, mixed T1 report | Implemented sequentially. |
 | T2 chunking and grouped hierarchical aggregation | Implemented sequentially, with explicit classification excerpts and Go singleton joins. |
@@ -75,7 +78,7 @@ walkthroughs describe actual source and behavior; the [engine overview](engine.m
 
 The current baseline executes at most one task at a time. Its stable topological
 ordering breaks ties using task-definition order, without estimating durations.
-There is no worker pool, and its ordering is not a concurrent FIFO scheduler.
+This describes sequential ordering. The separate persistent pool implements admissible FIFO; see [pool execution](engine/persistent-pool.md).
 
 ## Separate the experimental dimensions
 
@@ -171,7 +174,7 @@ task submits an HTTP request and waits for output.
 | --- | --- |
 | Workflow workers `p` | Application task concurrency. |
 | `GOMAXPROCS` | Limit on simultaneous execution of Go code on CPU threads; not goroutine count. |
-| Application inference limit `c` | Possible future bound on outstanding model requests; not implemented. |
+| Application inference limit `c` | Implemented coordinator-side inference-task admission for masterWorker. |
 | Backend model parallelism `q` | Concurrent inference capacity configured in Ollama, commonly through `OLLAMA_NUM_PARALLEL`. |
 | Inference CPU threads | Backend CPU execution setting, separate from Go workers. |
 

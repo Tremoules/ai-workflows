@@ -14,6 +14,8 @@ const ChunkingVersion = "utf8-byte-chunks-v1"
 // WorkflowConfig selects the executor independently of the topology. T2 limits are
 // workload parameters and must be identical across its future executor comparisons.
 type WorkflowConfig struct {
+	Workers             int    `json:"workers"`
+	InferenceLimit      int    `json:"inference_limit"`
 	Executor            string `json:"executor"`
 	Topology            string `json:"topology"`
 	ChunkBytes          int    `json:"chunk_bytes"`
@@ -23,18 +25,24 @@ type WorkflowConfig struct {
 
 // DefaultWorkflowConfig preserves T1 as the default; byte/group settings apply to T2.
 func DefaultWorkflowConfig() WorkflowConfig {
-	return WorkflowConfig{Executor: "sequential", Topology: "T1", ChunkBytes: 1800, ClassificationBytes: 2400, GroupSize: 2}
+	return WorkflowConfig{Workers: 1, InferenceLimit: 1, Executor: "sequential", Topology: "T1", ChunkBytes: 1800, ClassificationBytes: 2400, GroupSize: 2}
 }
 
 // Validate rejects impossible chunking, nonshrinking reductions, and unknown DAGs.
 func (c WorkflowConfig) Validate() error {
 	// Reserve the agreed CLI names without silently running another executor.
 	switch c.Executor {
-	case "sequential":
-	case "masterWorker", "forkJoin", "mapReducer":
+	case "sequential", "masterWorker":
+	case "forkJoin", "mapReducer":
 		return fmt.Errorf("executor %q is not implemented yet; use -executor sequential", c.Executor)
 	default:
 		return fmt.Errorf("executor must be sequential, masterWorker, forkJoin, or mapReducer")
+	}
+	if c.Workers < 1 || c.InferenceLimit < 1 {
+		return fmt.Errorf("workers and inference limit must be positive")
+	}
+	if c.Executor == "sequential" && (c.Workers != 1 || c.InferenceLimit != 1) {
+		return fmt.Errorf("sequential requires workers=1 and inference-limit=1")
 	}
 	if c.Topology != "T1" && c.Topology != "T2" {
 		return fmt.Errorf("topology must be T1 or T2")

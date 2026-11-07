@@ -1,5 +1,7 @@
 # Mixed CPU and inference document analysis
 
+Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports T1/T2 using the same domain and CPU methods, FIFO admission-aware dispatch, worker/inference bounds, and joined shutdown. Remaining planned features below are not implied implemented.
+
 Agreed scope revision: 2026-10-22. Mixed T1 sequential now implements CPU lexical
 analysis, per-document classification/summaries, and the complete report. T2
 sequential now reuses the CPU branch with explicit chunks and hierarchical reductions.

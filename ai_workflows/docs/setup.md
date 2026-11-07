@@ -298,3 +298,7 @@ separate controls. Installation references: [Go](https://go.dev/doc/install),
 [Ollama Linux](https://docs.ollama.com/linux),
 [Ollama Windows](https://docs.ollama.com/windows), and
 [Ollama macOS](https://docs.ollama.com/macos).
+
+## Persistent pool
+
+From the engine directory: `go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -inference-limit 2`. Substitute T1 for direct aggregation. See the [pool guide](engine/persistent-pool.md).

@@ -95,7 +95,7 @@ func RunWithConfig(ctx context.Context, dataset Dataset, model Generator, config
 	return RunConfigured(ctx, dataset, model, config, DefaultWorkflowConfig(), onStart)
 }
 
-// RunConfigured executes either mixed topology sequentially. Both share CPU work,
+// RunConfigured selects sequential or pooled execution. Both topologies share CPU work,
 // typed results, membership validation, and reports. Only inference aggregation
 // and T2's explicit classification representation/chunk plan differ.
 func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config lexical.Config, workflowConfig WorkflowConfig, onStart func(string)) (result Result, runError error) {
@@ -127,12 +127,19 @@ func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config
 	}
 	recorder.Configure("report", map[string][]string{"topic_summaries": topicRoots})
 	tasks := buildInitialTasks(dataset, model, config, workflowConfig)
-	outputs, err := workflow.Execute(ctx, tasks, func(descriptor workflow.Descriptor) {
+	onDispatch := func(descriptor workflow.Descriptor) {
 		result.Execution = append(result.Execution, descriptor)
 		if onStart != nil {
 			onStart(descriptor.ID)
 		}
-	})
+	}
+	var outputs inputs
+	var err error
+	if workflowConfig.Executor == "masterWorker" {
+		outputs, err = workflow.ExecutePool(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, onDispatch)
+	} else {
+		outputs, err = workflow.Execute(ctx, tasks, onDispatch)
+	}
 	result.Tasks = outputs
 	if membership, ok := outputs["membership"]; ok {
 		result.Classification = *membership.Membership

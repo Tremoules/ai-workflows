@@ -1,9 +1,9 @@
 # AI Workflows
 
 PPC (Programação Paralela e Concorrente) project exploring scheduling strategies
-for AI workflows. The current implementation is a sequential Go executor using
+for AI workflows. The current implementation is sequential and persistent-pool Go executors using
 local Ollama inference and CPU lexical analysis. Mixed T1 and T2 sequential
-references are implemented; parallel schedulers and experiments remain future work.
+references are implemented; persistent worker pool supports both topologies; remaining schedulers and experiments are future work.
 
 ## Start here
 

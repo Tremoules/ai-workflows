@@ -97,3 +97,7 @@ Add future suites under the same mirrored tree, for example `tests/cmd/...` or
 `tests/internal/<new package>/`. Use `_test.go` for test-only helpers and keep
 package-specific fake generators/fixtures alongside their suite. Shared helpers
 deserve a separate test-support package only when multiple suites need them.
+
+## Persistent pool
+
+Pool tests use channel handshakes for concurrency/admission bounds, CPU progress, cancellation and joined failure shutdown. T1/T2 parity compares every typed output at worker counts 1, 2, 4 and 8. CLI integration includes both pool topologies. Use the standard race-enabled suite.

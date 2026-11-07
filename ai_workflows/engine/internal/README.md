@@ -1,7 +1,7 @@
 # Internal packages
 
 Mixed T1 and T2 sequential workflows are implemented. [Parallel executors](../../docs/strategy.md)
-are planned. See the [engine overview](../../docs/engine.md) for shared contracts and
+now include the persistent pool for T1/T2; fork-join and MapReduce remain planned. See the [engine overview](../../docs/engine.md) for shared contracts and
 the [sequential T1](../../docs/engine/sequential-t1.md) and
 [sequential T2](../../docs/engine/sequential-t2.md) guides for source references.
 
@@ -90,5 +90,5 @@ Tests live under the mirrored [tests/internal tree](../tests/README.md), separat
 from production source, and use fake generators or loopback HTTP servers.
 They exercise invalid/dynamic graphs, cancellation, domain routing, declared-input
 isolation, lexical formulas, unique pair coverage, bounded reduction, and reports.
-No tests download or invoke a model. CPU/inference overlap is a future executor
-capability, not something claimed by the sequential implementation.
+No tests download or invoke a model. CPU/inference tasks can overlap in the persistent pool; the sequential executor
+continues to run one task at a time. See the pool guide for admission and shutdown.

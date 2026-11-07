@@ -1,4 +1,4 @@
-// Package workflow validates dependency graphs and executes typed tasks sequentially.
+// Package workflow validates graphs and executes typed tasks sequentially or in a pool.
 // It has no knowledge of documents, model requests, or the filesystem.
 package workflow
 
@@ -139,7 +139,7 @@ func Execute[V any](ctx context.Context, initial []Task[V], onStart func(Descrip
 			return results, err
 		}
 		found := false
-		for position, task := range tasks {
+		for _, task := range tasks {
 			if _, done := results[task.ID]; done {
 				continue
 			}
@@ -176,22 +176,15 @@ func Execute[V any](ctx context.Context, initial []Task[V], onStart func(Descrip
 				if err := ctx.Err(); err != nil {
 					return err
 				}
-				if task.Expand != nil {
-					additions, err := task.Expand(value)
-					if err != nil {
-						return fmt.Errorf("expand task %q: %w", task.ID, err)
-					}
-					candidate := append([]Task[V]{}, tasks[:position+1]...)
-					candidate = append(candidate, additions...)
-					candidate = append(candidate, tasks[position+1:]...)
-					if _, err := Order(candidate); err != nil {
-						return fmt.Errorf("expand task %q: %w", task.ID, err)
-					}
-					for _, addition := range additions {
-						d := Describe(addition)
-						recorder.Register(d.ID, string(d.Resource), d.DependsOn)
-					}
-					tasks = candidate
+				var additions []Task[V]
+				var expansionError error
+				tasks, additions, expansionError = expandTasks(tasks, task, value)
+				if expansionError != nil {
+					return expansionError
+				}
+				for _, addition := range additions {
+					d := Describe(addition)
+					recorder.Register(d.ID, string(d.Resource), d.DependsOn)
 				}
 				results[task.ID] = value
 				return nil

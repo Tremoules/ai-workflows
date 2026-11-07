@@ -25,7 +25,7 @@ configuration, loads the dataset, attaches Ctrl+C cancellation, runs mixed T1, a
 saves a successful result. The [README](../../README.md#configuration) lists defaults.
 The client does not download models, alter server parallelism, or warm up a model.
 `sequential` is the default executor and T1 is the default topology; use `-topology T1` explicitly or `-topology T2` for the other
-reference. There are no worker-count or parallel-policy flags.
+reference. The pool uses -workers and -inference-limit; sequential requires both to be 1. Critical-path policy selection is not implemented.
 
 [Load](../../engine/internal/analysis/dataset.go#L77) reads `topics.json` and direct UTF-8 `.txt` children of `documents/`.
 Unknown JSON fields, trailing values, empty datasets/fields, duplicate IDs, and
@@ -51,7 +51,7 @@ to callers. The CLI saves complete domain results only on success and retains a
 
 ## Initial graph
 
-[buildInitialTasks](../../engine/internal/analysis/run.go#L156) registers these task families:
+[buildInitialTasks](../../engine/internal/analysis/run.go#L163) registers these task families:
 
 | ID | Resource | Dependencies |
 | --- | --- | --- |

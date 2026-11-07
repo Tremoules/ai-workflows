@@ -14,7 +14,7 @@ import (
 // sequential reference and producing misleading experiment artifacts.
 func TestExecutorSelectionRejectsUnavailableStrategies(t *testing.T) {
 	for _, topology := range []string{"T1", "T2"} {
-		for _, executor := range []string{"masterWorker", "forkJoin", "mapReducer", "unknown"} {
+		for _, executor := range []string{"forkJoin", "mapReducer", "unknown"} {
 			t.Run(topology+"/"+executor, func(t *testing.T) {
 				config := analysis.DefaultWorkflowConfig()
 				config.Executor, config.Topology = executor, topology

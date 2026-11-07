@@ -1,10 +1,12 @@
 # Agreed experimental strategy
 
+Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports T1/T2 using the same domain and CPU methods, FIFO admission-aware dispatch, worker/inference bounds, and joined shutdown. Remaining planned features below are not implied implemented.
+
 Agreed on 2026-10-20; scope revised on 2026-10-22 for the approximately six-week
 delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
-Mixed T1 and T2 sequential references are implemented as of 2026-10-22. Parallel
-executors and benchmark infrastructure remain future work. See [engine.md](engine.md)
+Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool is implemented with FIFO admission-aware dispatch; remaining
+executors, critical-path policy, and benchmark infrastructure are future work. See [engine.md](engine.md)
 for shared architecture, [sequential T1](engine/sequential-t1.md) for current
 behavior, and [design.md](design.md) for background and the relationship
 to the submitted proposal and Gustavo's feedback.

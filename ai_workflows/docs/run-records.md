@@ -1,6 +1,6 @@
 # Run records and measurements
 
-Implemented for sequential T1 and T2, reviewed 2026-10-22. The same recording hooks
+Implemented for sequential and persistent-pool T1 and T2, reviewed 2026-10-22. The same recording hooks
 are designed for future parallel executors. This guide supersedes the original
 run-record design draft; benchmark campaigns and parallel scheduling metrics
 remain future work.
@@ -82,7 +82,7 @@ instrumentation/progress mode, and residency protocol. Unsent model options are
 labelled backend defaults with unknown effective values.
 
 `workers=1` describes the sequential executor. Scheduler policy and application
-inference admission limit are null/not applicable today. Declared/observed server
+inference admission limit are null for sequential, and populated for masterWorker. Declared/observed server
 parallelism and server settings are null/unavailable, not inferred from client
 environment variables. No placeholder parallel or benchmark flags are added.
 
@@ -190,7 +190,7 @@ events, and worker efficiency remain separate future instrumentation.
 - [CLI](../engine/cmd/ai-workflows/main.go): resolves one configuration snapshot,
   performs preflight, owns cancellation, and finalizes the run.
 
-Future workers may publish observations concurrently through `metrics`; they
+Persistent-pool workers publish observations concurrently through `metrics`; they
 still must not mutate the coordinator's result map. New executors should reuse
 these boundaries/contexts and add readiness/dispatch/admission events explicitly.
 The collector takes terminal/milestone IDs from the domain; it has no built-in
@@ -215,7 +215,11 @@ identity, configuration agreement, missing/zero usage, read-only metadata, parti
 persistence, cancellation/failure records, and end-to-end T1/T2 CLI runs against
 a fake backend. See the [testing guide](../engine/tests/README.md).
 
-Parallel scheduling/admission observations, physical-core/backend-GPU discovery,
+Critical-path scheduling, physical-core/backend-GPU discovery,
 controlled residency, purpose/experiment/repetition flags, comparison export,
 repetition harness, and optional CPU/GPU profiling remain future work. Existing
 output folders without `run.json` are preserved as legacy artifacts.
+
+## Persistent-pool observations
+
+The [pool guide](engine/persistent-pool.md) defines implemented ready/dispatch/worker/capacity-wait fields, effective worker count and FIFO policy. Backend q remains separate. Capacity wait may overlap worker scarcity. Sequential fields remain null. Parallel profiling and controlled campaigns remain future work.

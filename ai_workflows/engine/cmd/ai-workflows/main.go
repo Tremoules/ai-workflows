@@ -1,4 +1,4 @@
-// Command ai-workflows runs the document analysis case study sequentially.
+// Command ai-workflows runs document analysis using sequential or pooled execution.
 package main
 
 import (
@@ -25,7 +25,7 @@ func main() {
 	}
 }
 
-// run configures a single sequential execution. Relative paths are resolved
+// run configures one execution and run record. Relative paths are resolved
 // against the current directory; examples assume the ai_workflows/engine module root.
 func run() error {
 	setupStart := time.Now()
@@ -38,7 +38,9 @@ func run() error {
 	timeout := flag.Duration("timeout", 5*time.Minute, "Timeout per model request, for example 5m")
 	lexicalDefaults := lexical.DefaultConfig()
 	workflowDefaults := analysis.DefaultWorkflowConfig()
-	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (only sequential is implemented)")
+	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (sequential and masterWorker are implemented)")
+	workers := flag.Int("workers", workflowDefaults.Workers, "Persistent pool worker goroutines (sequential requires 1)")
+	inferenceLimit := flag.Int("inference-limit", workflowDefaults.InferenceLimit, "Maximum concurrently admitted inference tasks (separate from Ollama server parallelism)")
 	topology := flag.String("topology", workflowDefaults.Topology, "Workload topology: T1 or T2")
 	chunkBytes := flag.Int("chunk-bytes", workflowDefaults.ChunkBytes, "T2 maximum UTF-8 source bytes per chunk")
 	classificationBytes := flag.Int("classification-bytes", workflowDefaults.ClassificationBytes, "T2 maximum classification representation bytes")
@@ -59,7 +61,7 @@ func run() error {
 	if err := lexicalConfig.Validate(); err != nil {
 		return err
 	}
-	workflowConfig := analysis.WorkflowConfig{Executor: *executor, Topology: strings.ToUpper(strings.TrimSpace(*topology)), ChunkBytes: *chunkBytes, ClassificationBytes: *classificationBytes, GroupSize: *groupSize}
+	workflowConfig := analysis.WorkflowConfig{Workers: *workers, InferenceLimit: *inferenceLimit, Executor: *executor, Topology: strings.ToUpper(strings.TrimSpace(*topology)), ChunkBytes: *chunkBytes, ClassificationBytes: *classificationBytes, GroupSize: *groupSize}
 	if err := workflowConfig.Validate(); err != nil {
 		return err
 	}
@@ -89,6 +91,7 @@ func run() error {
 		return err
 	}
 	fmt.Printf("Mixed %s workflow, executor %s: %d documents, %d topics, model %s\n", workflowConfig.Topology, workflowConfig.Executor, len(dataset.Documents), len(dataset.Topics), *modelName)
+	fmt.Printf("Execution: workers=%d inference-limit=%d\n", config.Workflow.Workers, config.Workflow.InferenceLimit)
 	fmt.Printf("Inference: context=%d max-tokens=%d timeout=%s temperature=0 residency=uncontrolled\n", config.Inference.Context, config.Inference.MaxTokens, config.Inference.Timeout)
 	fmt.Printf("T2 parameters (applicable=%t): chunk-bytes=%d classification-bytes=%d group-size=%d\n", config.T2ParametersApplicable, config.Workflow.ChunkBytes, config.Workflow.ClassificationBytes, config.Workflow.GroupSize)
 	fmt.Printf("CPU: top-terms=%d overlap=%.3f duplicate=%.3f pair-batch=%d max-pairs=%d\n", config.Lexical.TopTerms, config.Lexical.OverlapThreshold, config.Lexical.DuplicateThreshold, config.Lexical.PairBatchSize, config.Lexical.MaxReportedPairs)

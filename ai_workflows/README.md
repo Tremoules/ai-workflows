@@ -4,7 +4,7 @@ Mixed **T1 and T2 sequential** references for the PPC scheduling project. It cla
 and summarizes each document through local Ollama, analyzes the original sources
 on the CPU, combines summaries by topic, and assembles one complete report.
 T1 is the default direct-aggregation workload. T2 adds explicit chunks and bounded
-hierarchical aggregation. All parallel executors remain future work.
+hierarchical aggregation. Persistent worker pool supports both topologies; fork-join and MapReduce remain future work.
 
 ## Install and run
 
@@ -27,11 +27,22 @@ If already in `ai_workflows/engine`, run only `go run ./cmd/ai-workflows`. Use
 `cmd/ai-workflows`, so `go run .` is not supported.
 
 Executor and topology are independent choices. `sequential` and `T1` are the
-defaults, so existing commands still work. The reserved names `masterWorker`
-(persistent worker pool), `forkJoin` (fixed fork-join), and `mapReducer` (MapReduce)
-currently fail before loading data or calling Ollama. They never fall back to
-sequential execution. `workflow_config.executor` records the selected executor
+defaults, so existing commands still work. `masterWorker` runs the persistent pool on both topologies. `forkJoin` and
+`mapReducer` remain unimplemented and fail before inference. They never fall back to sequential execution. `workflow_config.executor` records the selected executor
 in successful artifacts. Executor names use the exact spelling shown above.
+
+## Persistent worker pool
+
+From the engine directory:
+
+```sh
+go run ./cmd/ai-workflows -executor masterWorker -topology T1 -workers 4 -inference-limit 2
+go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -inference-limit 2
+```
+
+See the [pool guide](docs/engine/persistent-pool.md) for FIFO readiness, coordinator
+ownership, admission, shutdown, and observations. Both executors reuse the same
+builders, lexical algorithms, and inference methods.
 
 ## What runs
 
@@ -50,7 +61,7 @@ The CPU side graph computes corpus document frequencies, normalized TF-IDF
 vectors, deterministic batches of pairwise comparisons, and overlap findings.
 The `membership` task joins all valid classifications, then registers each topic's
 combination and term-ranking tasks. The final report joins AI topic summaries and
-all CPU report fields. Nothing runs concurrently yet; CPU/inference/coordination
+all CPU report fields. Pool tasks can run concurrently; sequential still runs one task at a time; CPU/inference/coordination
 labels describe task requirements for future executors.
 
 For the supplied six-document, three-topic dataset, **T1** defaults yield:
@@ -107,7 +118,9 @@ prints configuration and a compact elapsed/task/request summary.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-executor` | `sequential` | `sequential`, `masterWorker`, `forkJoin`, or `mapReducer`; only `sequential` is implemented |
+| `-executor` | `sequential` | `sequential`, `masterWorker`, `forkJoin`, or `mapReducer`; sequential and masterWorker are implemented |
+| `-workers` | `1` | Worker goroutines; sequential requires 1 |
+| `-inference-limit` | `1` | Concurrent admitted inference tasks, independent of server q |
 | `-topology` | `T1` | Workload: `T1` or `T2`, independent of executor |
 | `-chunk-bytes` | `1800` | T2 maximum source bytes per UTF-8-safe chunk |
 | `-classification-bytes` | `2400` | T2 maximum full/sampled classification representation bytes |
@@ -133,7 +146,7 @@ Thresholds must satisfy `0 <= overlap <= duplicate <= 1`; counts/caps must be
 positive. They are development defaults, not calibrated claims about duplicates.
 Lexical analysis reports candidates and does not remove or reassign documents.
 T2 limits must be valid even when T1 is selected; they do not alter T1 work.
-No worker, policy, semaphore, benchmark, or server-parallelism flag exists yet.
+Worker and application inference limits are configurable for masterWorker. Policy is currently fixed to admissible FIFO; no server-parallelism or benchmark campaign flag exists.
 
 Relative paths use the process working directory. Source text remains case- and
 punctuation-preserving for the model; lexical filtering is separate. Generation

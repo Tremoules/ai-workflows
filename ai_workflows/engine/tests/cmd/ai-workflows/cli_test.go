@@ -48,7 +48,7 @@ func TestCLIRecords(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
-	for _, mode := range []string{"T1", "T2", "http-failure", "invalid-classification", "local-budget"} {
+	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "http-failure", "invalid-classification", "local-budget"} {
 		t.Run(mode, func(t *testing.T) {
 			input := t.TempDir()
 			output := t.TempDir()
@@ -99,17 +99,20 @@ func TestCLIRecords(t *testing.T) {
 			}))
 			defer server.Close()
 			topology := "T1"
-			if mode == "T2" {
+			if mode == "T2" || mode == "pool-T2" {
 				topology = "T2"
 			}
 			args := []string{"-executor", "sequential", "-topology", topology, "-dataset", input, "-output", output, "-ollama-url", server.URL, "-model", "fake", "-chunk-bytes", "80", "-classification-bytes", "64", "-top-terms", "7"}
+			if strings.HasPrefix(mode, "pool-") {
+				args = append(args, "-executor", "masterWorker", "-workers", "4", "-inference-limit", "2")
+			}
 			if mode == "local-budget" {
 				args = append(args, "-context", "1024", "-max-tokens", "128")
 			}
 			command := exec.Command(binary, args...)
 			command.Dir = module
 			console, runError := command.CombinedOutput()
-			success := mode == "T1" || mode == "T2"
+			success := mode == "T1" || mode == "T2" || strings.HasPrefix(mode, "pool-")
 			if (runError == nil) != success {
 				t.Fatalf("CLI status %v\n%s", runError, console)
 			}
@@ -125,11 +128,21 @@ func TestCLIRecords(t *testing.T) {
 			if err := analysis.DecodeJSON(data, &record); err != nil {
 				t.Fatal(err)
 			}
-			if record.Config.Workflow.Topology != topology || record.Config.Workflow.Executor != "sequential" || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
+			if record.Config.Workflow.Topology != topology || (record.Config.Workflow.Executor != "sequential" && record.Config.Workflow.Executor != "masterWorker") || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
 				t.Fatal("CLI snapshot lost defaults, overrides, or metadata")
 			}
 			if record.Metrics.ArtifactSaveNS != nil && !success {
 				t.Fatal("failed CLI saved domain artifacts")
+			}
+			if strings.HasPrefix(mode, "pool-") {
+				if record.Config.Workers != 4 || record.Config.InferenceLimit == nil || *record.Config.InferenceLimit != 2 || record.Config.SchedulerPolicy == nil {
+					t.Fatal("pool configuration was not recorded")
+				}
+				for _, task := range record.Metrics.Tasks {
+					if task.ReadyNS == nil || task.DispatchedNS == nil || task.WorkerID == nil || *task.WorkerID < 1 || *task.WorkerID > 4 {
+						t.Fatalf("missing pool observations: %+v", task)
+					}
+				}
 			}
 			if success {
 				if record.Outcome.Workflow != "success" || record.Outcome.Persistence != "complete" || record.Metrics.Completed != record.Metrics.Registered || record.Metrics.AcceptedResponses != record.Metrics.HTTPAttempts || record.Metrics.WorkflowMakespanNS == nil {

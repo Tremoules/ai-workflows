@@ -72,7 +72,7 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{Workflow: workflow, Lexical: lexicalConfig, Inference: inference, Dataset: dataset, Output: output, WorkingDirectory: wd, Arguments: append([]string{}, arguments...), Workers: 1, T2ParametersApplicable: workflow.Topology == "T2", Fixed: FixedConfig{
+	config := Config{Workflow: workflow, Lexical: lexicalConfig, Inference: inference, Dataset: dataset, Output: output, WorkingDirectory: wd, Arguments: append([]string{}, arguments...), Workers: workflow.Workers, T2ParametersApplicable: workflow.Topology == "T2", Fixed: FixedConfig{
 		Temperature: 0, Stream: false, Retries: 0, TemplateReserve: ollama.TemplateReserve,
 		InputBudget:        "utf8-prompt-and-system-bytes <= context-max_tokens-template_reserve",
 		SystemPromptSHA256: ollama.SystemPromptSHA256(), PromptVersion: analysis.PromptVersion,
@@ -80,7 +80,14 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 		NormalizationVersion: lexical.NormalizationVersion, ChunkingVersion: analysis.ChunkingVersion,
 		Grouping: "canonical-consecutive-bounded-fan-in-v1", Residency: "uncontrolled", Progress: "per-task-stdout",
 		Instrumentation: "task-and-request-wall-events-v1", UnsentOptions: "backend defaults; effective values unknown",
-	}}, nil
+	}}
+	if workflow.Executor == "masterWorker" {
+		policy := "fifo-admissible-v1"
+		limit := workflow.InferenceLimit
+		config.SchedulerPolicy = &policy
+		config.InferenceLimit = &limit
+	}
+	return config, nil
 }
 
 type Identity struct {

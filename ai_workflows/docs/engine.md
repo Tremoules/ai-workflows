@@ -9,8 +9,8 @@ For a detailed source-level tour, read the [complete code walkthrough](engine/co
 It follows shared main/preflight, every package, sequential T1/T2, metrics and
 persistence, with complete example traces and declaration/test indexes.
 
-Reviewed 2026-10-22. Mixed T1 and T2 sequential references are implemented.
-Persistent worker pool, fixed fork-join, and MapReduce execution remain future work.
+Reviewed 2026-11-07. Mixed T1 and T2 sequential references are implemented.
+Persistent worker pool supports both topologies; fixed fork-join and MapReduce remain future work.
 
 ## Implementation guides
 
@@ -18,14 +18,13 @@ Persistent worker pool, fixed fork-join, and MapReduce execution remain future w
 | --- | --- | --- |
 | Sequential T1 | Implemented mixed CPU/inference reference | [Sequential T1 walkthrough](engine/sequential-t1.md) |
 | Sequential T2 | Implemented nested hierarchy with shared CPU analysis | [Sequential T2 walkthrough](engine/sequential-t2.md) |
-| Persistent worker pool, T1/T2 | Planned | Guides will accompany implementation |
+| Persistent worker pool, T1/T2 | Implemented, admissible FIFO | [Pool walkthrough](engine/persistent-pool.md) |
 | Fixed fork-join, T1/T2 | Planned | Guides will accompany implementation |
 | MapReduce, T1/T2 | Planned | Guides will accompany implementation |
 
 The CLI selects these independently with `-executor sequential|masterWorker|forkJoin|mapReducer`
 and `-topology T1|T2` (choose one value per flag). Defaults are `sequential`
-and `T1`. Only sequential execution is implemented; the other names return an
-explicit error. `masterWorker` means the persistent worker pool, `forkJoin` the
+and `T1`. Sequential and masterWorker are implemented; forkJoin and mapReducer return an explicit error. `masterWorker` means the persistent worker pool, `forkJoin` the
 fixed fork-join strategy, and `mapReducer` MapReduce. Successful artifacts record
 the selection in `workflow_config.executor`.
 

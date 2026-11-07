@@ -17,16 +17,20 @@ type taskKey struct{}
 // Task records registration, Run boundaries, and coordinator publication. Offsets
 // are relative to workflow start; absent events are null, including pending tasks.
 type Task struct {
-	ID            string   `json:"id"`
-	Resource      string   `json:"resource"`
-	Dependencies  []string `json:"depends_on"`
-	RegisteredNS  int64    `json:"registered_ns"`
-	StartedNS     *int64   `json:"started_ns"`
-	RunFinishedNS *int64   `json:"run_finished_ns"`
-	FinishedNS    *int64   `json:"finished_ns"`
-	RunNS         *int64   `json:"run_ns"`
-	Status        string   `json:"status"`
-	Error         *string  `json:"error"`
+	ReadyNS         *int64   `json:"ready_ns"`
+	DispatchedNS    *int64   `json:"dispatched_ns"`
+	WorkerID        *int     `json:"worker_id"`
+	AdmissionWaitNS *int64   `json:"inference_capacity_wait_ns"`
+	ID              string   `json:"id"`
+	Resource        string   `json:"resource"`
+	Dependencies    []string `json:"depends_on"`
+	RegisteredNS    int64    `json:"registered_ns"`
+	StartedNS       *int64   `json:"started_ns"`
+	RunFinishedNS   *int64   `json:"run_finished_ns"`
+	FinishedNS      *int64   `json:"finished_ns"`
+	RunNS           *int64   `json:"run_ns"`
+	Status          string   `json:"status"`
+	Error           *string  `json:"error"`
 }
 
 // BackendUsage preserves presence, including a reported zero. Durations are
@@ -106,6 +110,7 @@ type Recorder struct {
 	terminal          string
 	milestones        map[string][]string
 	canceled          bool
+	blocked           map[string]int64
 }
 
 // New creates one run's collector; nil selects the monotonic-capable real clock.
@@ -186,6 +191,74 @@ func StartTask(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, taskKey{}, id)
 }
 
+// Ready records first dependency readiness at the coordinator, not worker start.
+func (r *Recorder) Ready(id string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if i, ok := r.indices[id]; ok && r.tasks[i].ReadyNS == nil {
+		r.tasks[i].ReadyNS = number(r.offset())
+		if r.tasks[i].Resource == "inference" {
+			r.tasks[i].AdmissionWaitNS = number(0)
+		}
+	}
+}
+
+// Capacity records intervals during which a ready inference task is blocked by
+// the application limit. This can overlap worker scarcity; it is not backend time.
+func (r *Recorder) Capacity(id string, blocked bool) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.blocked == nil {
+		r.blocked = map[string]int64{}
+	}
+	start, exists := r.blocked[id]
+	if blocked && !exists {
+		r.blocked[id] = r.offset()
+	}
+	if !blocked && exists {
+		if i, ok := r.indices[id]; ok {
+			total := int64(0)
+			if r.tasks[i].AdmissionWaitNS != nil {
+				total = *r.tasks[i].AdmissionWaitNS
+			}
+			r.tasks[i].AdmissionWaitNS = number(total + r.offset() - start)
+		}
+		delete(r.blocked, id)
+	}
+}
+
+// Dispatch records handing an admitted task to an idle worker.
+func (r *Recorder) Dispatch(id string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if i, ok := r.indices[id]; ok {
+		r.tasks[i].DispatchedNS = number(r.offset())
+	}
+}
+
+// StartWorkerTask correlates task execution with a one-based persistent pool slot.
+func StartWorkerTask(ctx context.Context, id string, worker int) context.Context {
+	ctx = StartTask(ctx, id)
+	r := FromContext(ctx)
+	if r != nil {
+		r.mu.Lock()
+		if i, ok := r.indices[id]; ok {
+			r.tasks[i].WorkerID = &worker
+		}
+		r.mu.Unlock()
+	}
+	return ctx
+}
+
 // RunFinished excludes coordinator expansion/validation from the task Run span.
 func RunFinished(ctx context.Context) {
 	r := FromContext(ctx)
@@ -242,6 +315,16 @@ func (r *Recorder) Finish(ctx context.Context, err error) {
 	}
 	r.finished = true
 	end := r.offset()
+	for id, start := range r.blocked {
+		if i, ok := r.indices[id]; ok {
+			total := int64(0)
+			if r.tasks[i].AdmissionWaitNS != nil {
+				total = *r.tasks[i].AdmissionWaitNS
+			}
+			r.tasks[i].AdmissionWaitNS = number(total + end - start)
+		}
+	}
+	r.blocked = nil
 	if err != nil {
 		r.failure = number(end)
 		r.canceled = errors.Is(err, context.Canceled) || (ctx.Err() != nil && errors.Is(err, ctx.Err()))
@@ -327,10 +410,15 @@ func (r *Recorder) Snapshot() Snapshot {
 	s := Snapshot{WorkflowMakespanNS: r.makespan, TimeToFailureNS: r.failure, WorkflowCanceled: r.canceled, MilestonesNS: map[string]*int64{},
 		ByResource: map[string]int{}, ByFamily: map[string]int{}, RunNSByResource: map[string]int64{}, BackendTotals: map[string]Aggregate{},
 		Tasks: append([]Task{}, r.tasks...), Requests: append([]Request{}, r.requests...), Registered: len(r.tasks)}
+	var firstFailure *int64
 	for i := range s.Tasks {
 		t := &s.Tasks[i]
 		t.Dependencies = append([]string{}, t.Dependencies...)
 		t.StartedNS = copyPointer(t.StartedNS)
+		t.ReadyNS = copyPointer(t.ReadyNS)
+		t.DispatchedNS = copyPointer(t.DispatchedNS)
+		t.WorkerID = copyPointer(t.WorkerID)
+		t.AdmissionWaitNS = copyPointer(t.AdmissionWaitNS)
 		t.RunFinishedNS = copyPointer(t.RunFinishedNS)
 		t.FinishedNS = copyPointer(t.FinishedNS)
 		t.RunNS = copyPointer(t.RunNS)
@@ -346,10 +434,15 @@ func (r *Recorder) Snapshot() Snapshot {
 			s.Completed++
 		case "failed":
 			s.Failed++
-			s.FailedTask = &t.ID
+			if firstFailure == nil || *t.FinishedNS < *firstFailure {
+				s.FailedTask = &t.ID
+				firstFailure = t.FinishedNS
+			}
 		case "canceled":
 			s.Canceled++
-			s.FailedTask = &t.ID
+			if s.FailedTask == nil {
+				s.FailedTask = &t.ID
+			}
 		}
 	}
 	s.WorkflowMakespanNS = copyPointer(s.WorkflowMakespanNS)
