@@ -97,4 +97,8 @@ for its additional barriers, placements and shared worker/policy helpers.
 
 ## Critical-path selection
 
-analysis/priority.go owns cost-profile preflight and domain future-tail forecasts; workflow/priority.go owns reusable upward ranks. The existing pool executes either FIFO or criticalPath without copying task implementations. See the [policy guide](../../docs/engine/critical-path.md).
+analysis/priority.go owns cost-profile preflight and domain future-tail forecasts;
+workflow/priority.go owns ReadyPolicy, shared coordinator policy state and reusable
+upward ranks. Pool and fixed fork-join execute either FIFO or criticalPath without
+copying task implementations. Eligibility remains executor-specific; frozen
+fork-join placement/regions constrain priority without altering logical ranks. See the [policy guide](../../docs/engine/critical-path.md).

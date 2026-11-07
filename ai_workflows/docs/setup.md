@@ -314,5 +314,6 @@ go run ./cmd/ai-workflows -executor forkJoin -topology T1 -workers 4 -inference-
 go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2
 ```
 
-FIFO is supported initially. See the [fork-join guide](engine/fixed-fork-join.md)
+FIFO is the default; criticalPath is supported with `-policy criticalPath` and
+`-cost-profile ../data/costs/development.json`. The supplied costs are unmeasured. See the [fork-join guide](engine/fixed-fork-join.md)
 for fixed partitions, extra region barriers, resource limits and observations.

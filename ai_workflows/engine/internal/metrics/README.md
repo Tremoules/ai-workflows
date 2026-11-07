@@ -44,3 +44,8 @@ worker shutdown before domain result collection. `Finish` uses that offset for
 makespan when present, otherwise the configured terminal task publication.
 Failure timing includes executor cleanup. Sequential does not emit `Joined`.
 The run-record fixed configuration versions these timing boundaries.
+
+Both concurrent executors reuse `Priorities` to record owned rank/forecast maps
+after initial registration and nonterminal completions. FIFO records no rank
+history. Fork-join placements and region spans remain independent of rank graphs:
+ranks describe logical dependencies and omit additional structural joins.

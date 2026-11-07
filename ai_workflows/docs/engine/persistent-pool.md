@@ -2,7 +2,7 @@
 
 Implemented 2026-11-07. This is `-executor masterWorker`, the persistent-pool
 strategy, using the same domain task graph and task bodies as sequential execution.
-Both topologies are supported. [Fixed fork-join](fixed-fork-join.md) now supports FIFO; MapReduce remains future work. [Critical-path selection](critical-path.md) is implemented as an alternative pool policy.
+Both topologies are supported. [Fixed fork-join](fixed-fork-join.md) supports FIFO and criticalPath; MapReduce remains future work. [Critical-path selection](critical-path.md) is implemented as an alternative pool policy.
 
 ## Run
 
@@ -169,8 +169,9 @@ The pool and [fixed fork-join](fixed-fork-join.md) now share
 [startWorkers and selectReady](../../engine/internal/workflow/worker.go).
 The pool still creates one persistent worker region and chooses globally eligible
 work; fork-join fixes ownership and creates/joins four structural regions.
-FIFO and criticalPath selection remain shared, with fork-join initially exposing
-only FIFO. Lexical/model work and graph expansion are unchanged.
+FIFO and criticalPath now share the same `ReadyPolicy` state component in
+`priority.go`, including validation, rank/forecast updates and audit history.
+Fork-join applies either policy only within its current region and idle fixed lanes. Lexical/model work and graph expansion are unchanged.
 
 Successful concurrent makespan now ends after all workers are joined, using
 `metrics.workers_joined_ns` and `config.fixed.timing_boundary=workflow-joined-v2`.

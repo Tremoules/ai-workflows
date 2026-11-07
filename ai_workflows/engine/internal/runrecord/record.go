@@ -91,6 +91,9 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 		}
 		if workflow.Executor == "forkJoin" {
 			policy = "fifo-static-regions-v1"
+			if workflow.Policy == "criticalPath" {
+				policy = "critical-path-static-regions-conservative-tails-v1"
+			}
 			config.Fixed.PartitionRule = "canonical-doc-topic-round-robin-pairs-round-robin-joins-lane1-v1"
 		}
 		limit := workflow.InferenceLimit

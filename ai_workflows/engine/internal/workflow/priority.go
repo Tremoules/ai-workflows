@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"ai_workflows/internal/metrics"
 )
 
 // Costs are frozen estimated nanoseconds by task family, not live measurements.
@@ -41,12 +43,61 @@ func (c Costs) Validate() error {
 	return nil
 }
 
-// PoolPolicy separates selection from execution. Future executors can reuse the
-// same rank algorithm and domain forecast without copying task implementations.
-type PoolPolicy[V any] struct {
+// ReadyPolicy separates task priority from executor eligibility. Both concurrent
+// executors use frozen estimates and the same domain forecast; fixed lane/region
+// restrictions are applied before this policy chooses among admissible tasks.
+type ReadyPolicy[V any] struct {
 	Name        string
 	Costs       Costs
 	FutureTails func(Results[V]) map[string]int64
+}
+
+// PoolPolicy preserves the original public pool API as an alias of the shared
+// policy. New executor-independent callers should use ReadyPolicy.
+type PoolPolicy[V any] = ReadyPolicy[V]
+
+// readyPolicy owns coordinator-only rank state and audit updates. The recorder
+// receives copied maps; workers never read or update this scheduling state.
+type readyPolicy[V any] struct {
+	config   ReadyPolicy[V]
+	recorder *metrics.Recorder
+	ranks    map[string]int64
+}
+
+func newReadyPolicy[V any](config ReadyPolicy[V], recorder *metrics.Recorder) (*readyPolicy[V], error) {
+	if config.Name != "fifo" && config.Name != "criticalPath" {
+		return nil, fmt.Errorf("policy must be fifo or criticalPath")
+	}
+	if config.Name == "criticalPath" {
+		if err := config.Costs.Validate(); err != nil {
+			return nil, err
+		}
+	}
+	return &readyPolicy[V]{config: config, recorder: recorder}, nil
+}
+
+// update follows validated registration/publication and precedes dispatch. FIFO
+// skips all forecasting/ranking work and emits no rank-history snapshots.
+func (p *readyPolicy[V]) update(tasks []Task[V], results Results[V]) error {
+	if p.config.Name != "criticalPath" {
+		return nil
+	}
+	tails := map[string]int64{}
+	if p.config.FutureTails != nil {
+		tails = p.config.FutureTails(results)
+	}
+	ranks, err := UpwardRanks(tasks, p.config.Costs, tails)
+	if err != nil {
+		return err
+	}
+	p.ranks = ranks
+	p.recorder.Priorities(ranks, tails)
+	return nil
+}
+
+// choose retains FIFO tie-breaking after each executor filters its allowed set.
+func (p *readyPolicy[V]) choose(ready []Task[V], admissible func(Task[V]) bool) int {
+	return selectReady(ready, admissible, p.config.Name, p.ranks)
 }
 
 // UpwardRanks computes cost(v)+max(rank(successor),futureTail(v)). Future tails

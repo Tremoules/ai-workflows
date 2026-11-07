@@ -19,7 +19,7 @@ Persistent worker pool and fixed fork-join support both topologies; MapReduce re
 | Sequential T1 | Implemented mixed CPU/inference reference | [Sequential T1 walkthrough](engine/sequential-t1.md) |
 | Sequential T2 | Implemented nested hierarchy with shared CPU analysis | [Sequential T2 walkthrough](engine/sequential-t2.md) |
 | Persistent worker pool, T1/T2 | Implemented, FIFO / critical path | [Pool walkthrough](engine/persistent-pool.md) |
-| Fixed fork-join, T1/T2 | Implemented, FIFO, fixed branch lanes and four regions | [Fork-join walkthrough](engine/fixed-fork-join.md) |
+| Fixed fork-join, T1/T2 | Implemented, FIFO / critical path, fixed lanes and four regions | [Fork-join walkthrough](engine/fixed-fork-join.md) |
 | MapReduce, T1/T2 | Planned | Guides will accompany implementation |
 
 The CLI selects these independently with `-executor sequential|masterWorker|forkJoin|mapReducer`
@@ -152,7 +152,7 @@ docs/
     sequential-t2.md           Implemented T2 chunks, reductions, and source links
     persistent-pool.md         Global ready queue, workers, admission, shutdown
     critical-path.md           Frozen costs, ranks and unresolved routing
-    fixed-fork-join.md          Fixed lanes, region forks/joins, FIFO
+    fixed-fork-join.md          Fixed lanes, region forks/joins, both policies
     ...                        Future executor/topology walkthroughs
 ```
 
@@ -169,4 +169,7 @@ experimental plans and future capabilities.
 
 ## Ready-task policies
 
-The pool supports FIFO and [critical-path selection](engine/critical-path.md). Critical path requires frozen positive family estimates, uses conservative continuations for unresolved routing, and records rank changes; it never changes readiness dependencies.
+The pool and fixed fork-join support FIFO and [critical-path selection](engine/critical-path.md).
+Both use the same rank/forecast component; fork-join filters candidates to the
+current region and idle assigned lanes before priority selection. Logical ranks
+do not include its extra executor barriers or predict a resource-constrained schedule. Critical path requires frozen positive family estimates, uses conservative continuations for unresolved routing, and records rank changes; it never changes readiness dependencies.

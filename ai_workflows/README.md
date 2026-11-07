@@ -53,7 +53,7 @@ go run ./cmd/ai-workflows -executor forkJoin -topology T1 -workers 4 -inference-
 go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2
 ```
 
-FIFO is the initial supported policy. The [fork-join guide](docs/engine/fixed-fork-join.md)
+FIFO and criticalPath are supported; criticalPath requires an explicit frozen cost profile. The [fork-join guide](docs/engine/fixed-fork-join.md)
 explains fixed branch ownership, four structural regions, additional barriers,
 and the T2 topic-affinity limitation. Workers do not migrate work between lanes.
 
@@ -132,7 +132,7 @@ prints configuration and a compact elapsed/task/request summary.
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-executor` | `sequential` | `sequential`, `masterWorker`, `forkJoin`, or `mapReducer`; sequential, masterWorker and forkJoin are implemented |
-| `-policy` | `fifo` | fifo by default; criticalPath currently requires masterWorker |
+| `-policy` | `fifo` | fifo by default; criticalPath supports masterWorker and forkJoin with frozen costs |
 | `-cost-profile` | empty | Frozen cost JSON, required only for criticalPath |
 | `-workers` | `1` | Worker goroutines; sequential requires 1 |
 | `-inference-limit` | `1` | Concurrent admitted inference tasks, independent of server q |
@@ -219,7 +219,7 @@ output/
   configuration, source references, and limitations.
 - [Sequential T2 walkthrough](docs/engine/sequential-t2.md): source coverage,
   classification representation, bounded reductions, and singleton behavior.
-- [Fixed fork-join](docs/engine/fixed-fork-join.md): FIFO fixed ownership, regions, joins,
+- [Fixed fork-join](docs/engine/fixed-fork-join.md): fixed ownership, FIFO/criticalPath, regions, joins,
   resource admission, source references, and comparison limits.
 - [Internal packages](engine/internal/README.md): ownership and execution boundaries.
 - [Run records](docs/run-records.md): schema, timing boundaries, and comparison limits.
@@ -248,13 +248,14 @@ They cover graph expansion/validation, input isolation, cancellation, classifica
 CPU formulas, pair coverage/top-K reductions, zero vectors, report joins, and saved
 artifact round trips. Permit loopback networking for HTTP transport tests.
 
-## Critical-path pool policy
+## Critical-path policy
 
 ```sh
 go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -inference-limit 2 -policy criticalPath -cost-profile ../data/costs/development.json
 ```
 
-Run from the engine directory; substitute T1 as needed. The [policy guide](docs/engine/critical-path.md)
+Run from the engine directory; substitute T1 as needed. Use `-executor forkJoin`
+for the same ranking policy restricted to fixed lanes and the active region. The [policy guide](docs/engine/critical-path.md)
 describes upward ranks, frozen costs, unresolved routing forecasts, and rank history.
 The supplied profile is illustrative/unmeasured. Use frozen pilot estimates before
 performance evaluation. FIFO remains default; missing estimates fail preflight.

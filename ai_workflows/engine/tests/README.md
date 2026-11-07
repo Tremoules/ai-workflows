@@ -31,6 +31,7 @@ tests/
       pool_test.go         Worker/admission bounds and cancellation shutdown
       priority_test.go     Upward ranks, FIFO ties and priority dispatch
       forkjoin_test.go     Pipeline, fixed lanes, explicit joins, invalid plans
+      forkjoin_priority_test.go Priority scope, expansion ranks, policy-error joins
 ```
 
 Each suite imports the corresponding `ai_workflows/internal/...` package and
@@ -110,13 +111,16 @@ Pool tests use channel handshakes for concurrency/admission bounds, CPU progress
 
 ## Critical-path tests
 
-Policy tests verify upward ranks, asymmetric ordering, FIFO ties, future tails, missing estimates, rank snapshot ownership and admission bounds under both policies. Both topologies have task-output parity and fake-backend CLI tests, including profile identity and transition to the complete graph.
+Policy tests verify upward ranks, asymmetric ordering, FIFO ties, future tails, missing estimates, rank snapshot ownership and admission bounds under both policies. Both executors/topologies have task-output parity and fake-backend CLI tests,
+including profile identity and transition to the complete graph. Shared policy
+assertions run against both executors; fork-join-specific tests cover busy lanes,
+future regions, dynamic rank updates and joined shutdown after a forecast error.
 
 ## Fixed fork-join
 
 The new workflow suite proves document-pipeline progress, fixed lane ownership,
 joined region boundaries, cancellation cleanup and invalid placement/expansion
-rejection. Shared admission tests include forkJoin. Domain parity covers both
-topologies at 1, 2, 4 and 8 workers, including multi-level/empty/singleton groups.
+rejection. Shared admission tests include forkJoin under FIFO and criticalPath. Domain parity covers both
+topologies at 1, 2, 4 and 8 workers, under both policies, including multi-level/empty/singleton groups.
 CLI tests inspect both topology manifests; collector tests cover region snapshot
 ownership and success timing after worker joins. No live model is used.

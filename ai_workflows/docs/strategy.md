@@ -1,11 +1,11 @@
 # Agreed experimental strategy
 
-Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports FIFO and criticalPath on T1/T2. [Fixed fork-join](engine/fixed-fork-join.md) supports FIFO on both topologies, with frozen branch lanes and four explicit region joins. Domain/CPU/model methods, worker running, policy selection and recording are shared. MapReduce, fork-join criticalPath and benchmark campaigns remain future work.
+Current implementation update (2026-11-07): [persistent worker pool](engine/persistent-pool.md) supports FIFO and criticalPath on T1/T2. [Fixed fork-join](engine/fixed-fork-join.md) supports FIFO and criticalPath on both topologies, with frozen branch lanes and four explicit region joins. Domain/CPU/model methods, worker running, policy selection and recording are shared. MapReduce and benchmark campaigns remain future work.
 
 Agreed on 2026-10-20; scope revised on 2026-10-22 for the approximately six-week
 delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
-Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool and FIFO fixed fork-join are implemented; MapReduce and
+Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool and fixed fork-join with both policies are implemented; MapReduce and
 benchmark infrastructure are future work. See [engine.md](engine.md)
 for shared architecture, [sequential T1](engine/sequential-t1.md) for current
 behavior, and [design.md](design.md) for background and the relationship
@@ -584,11 +584,11 @@ format has been replaced and is not a fair timing reference for mixed T1.
 
 ## Critical-path implementation status
 
-[Critical-path selection](engine/critical-path.md) is implemented for the pool on T1/T2. Frozen family estimates are mandatory; the supplied development profile is unmeasured. Conservative route/chunk continuations refine on structural/routing outputs and disappear once the full graph is registered. Rank history is recorded. Pilot calibration and controlled performance evaluation remain future work.
+[Critical-path selection](engine/critical-path.md) is implemented for the pool and fixed fork-join on T1/T2. Frozen family estimates are mandatory; the supplied development profile is unmeasured. Conservative route/chunk continuations refine on structural/routing outputs and disappear once the full graph is registered. Rank history is recorded. Pilot calibration and controlled performance evaluation remain future work.
 
 ## Fixed fork-join implementation decisions
 
-The first [fixed variant](engine/fixed-fork-join.md) is FIFO with four joined
+The [fixed variant](engine/fixed-fork-join.md) supports FIFO and criticalPath with four joined
 regions: document processing; source analysis/membership; topic work; report
 assembly. Canonical document and configured topic indices map branches round-robin
 to fixed lanes; pair batches map round-robin and joins use lane 1. There is no
@@ -597,7 +597,10 @@ their document/topic lane, so sibling groups within one branch are serialized.
 This flat variant does not recursively fork subgroups. Extra region barriers
 delay CPU/topic work relative to the pool; record those effects as structure,
 not logical-DAG changes or FIFO-policy effects. The guide freezes exact mapping,
-scope, barriers and record identity. CriticalPath on fork-join is still pending.
+scope, barriers and record identity. Both executors reuse the same policy state, forecasts, ranks and audit history.
+Fork-join selects highest logical rank across admissible current-region tasks on
+idle assigned lanes. Ranks do not encode extra region barriers or resource
+contention; these remain separate execution constraints.
 
 Concurrent makespan now includes all worker joins and is versioned as
 `workflow-joined-v2`. Older pool records stopped at report publication. Match

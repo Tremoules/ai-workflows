@@ -25,18 +25,20 @@ func TestCriticalPathRanksAndSelection(t *testing.T) {
 	if ranks["prepare:a"] != 141 || ranks["corpus"] != 2 {
 		t.Fatalf("wrong ranks: %v", ranks)
 	}
-	for _, name := range []string{"fifo", "criticalPath"} {
-		order := []string{}
-		_, err := workflow.ExecutePoolWithPolicy(context.Background(), tasks, 1, 1, workflow.PoolPolicy[string]{Name: name, Costs: estimates()}, func(d workflow.Descriptor) { order = append(order, d.ID) })
-		if err != nil {
-			t.Fatal(err)
-		}
-		first := "corpus"
-		if name == "criticalPath" {
-			first = "prepare:a"
-		}
-		if order[0] != first || order[len(order)-1] != "report" {
-			t.Fatalf("%s order=%v", name, order)
+	for _, executor := range []string{"masterWorker", "forkJoin"} {
+		for _, name := range []string{"fifo", "criticalPath"} {
+			order := []string{}
+			_, err := executePolicyExecutor(context.Background(), executor, tasks, workflow.ReadyPolicy[string]{Name: name, Costs: estimates()}, func(d workflow.Descriptor) { order = append(order, d.ID) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := "corpus"
+			if name == "criticalPath" {
+				first = "prepare:a"
+			}
+			if order[0] != first || order[len(order)-1] != "report" {
+				t.Fatalf("%s order=%v", name, order)
+			}
 		}
 	}
 	if _, err := workflow.UpwardRanks(tasks, workflow.Costs{}, nil); err == nil {
@@ -50,34 +52,48 @@ func TestCriticalPathRanksAndSelection(t *testing.T) {
 func TestCriticalPathTiesForecastAndSnapshot(t *testing.T) {
 	work := func(context.Context, workflow.Results[string]) (string, error) { return "ok", nil }
 	tasks := []workflow.Task[string]{{ID: "vector:b", Run: work}, {ID: "vector:a", Run: work}}
-	r := metrics.New(nil)
-	r.Begin()
-	ctx := metrics.WithRecorder(context.Background(), r)
-	order := []string{}
-	policy := workflow.PoolPolicy[string]{Name: "criticalPath", Costs: estimates(), FutureTails: func(outputs workflow.Results[string]) map[string]int64 {
-		if len(outputs) == 0 {
-			return map[string]int64{"vector:a": 500}
+	for _, executor := range []string{"masterWorker", "forkJoin"} {
+		r := metrics.New(nil)
+		r.Begin()
+		ctx := metrics.WithRecorder(context.Background(), r)
+		order := []string{}
+		policy := workflow.PoolPolicy[string]{Name: "criticalPath", Costs: estimates(), FutureTails: func(outputs workflow.Results[string]) map[string]int64 {
+			if len(outputs) == 0 {
+				return map[string]int64{"vector:a": 500}
+			}
+			return nil
+		}}
+		if _, err := executePolicyExecutor(ctx, executor, tasks, policy, func(d workflow.Descriptor) { order = append(order, d.ID) }); err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	}}
-	if _, err := workflow.ExecutePoolWithPolicy(ctx, tasks, 1, 1, policy, func(d workflow.Descriptor) { order = append(order, d.ID) }); err != nil {
-		t.Fatal(err)
+		r.Finish(ctx, nil)
+		s := r.Snapshot()
+		if !reflect.DeepEqual(order, []string{"vector:a", "vector:b"}) || len(s.RankUpdates) != 2 || s.RankUpdates[0].Ranks["vector:a"] != 501 {
+			t.Fatalf("order=%v updates=%v", order, s.RankUpdates)
+		}
+		s.RankUpdates[0].Ranks["vector:a"] = 0
+		if r.Snapshot().RankUpdates[0].Ranks["vector:a"] != 501 {
+			t.Fatal("rank history aliases recorder")
+		}
+		order = nil
+		policy.FutureTails = nil
+		if _, err := executePolicyExecutor(context.Background(), executor, tasks, policy, func(d workflow.Descriptor) { order = append(order, d.ID) }); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(order, []string{"vector:b", "vector:a"}) {
+			t.Fatal("ties ignored ready insertion order")
+		}
 	}
-	r.Finish(ctx, nil)
-	s := r.Snapshot()
-	if !reflect.DeepEqual(order, []string{"vector:a", "vector:b"}) || len(s.RankUpdates) != 2 || s.RankUpdates[0].Ranks["vector:a"] != 501 {
-		t.Fatalf("order=%v updates=%v", order, s.RankUpdates)
+}
+
+// The same policy assertions run through each public executor without copying
+// ranking logic. A single fixed lane isolates priority from placement effects.
+func executePolicyExecutor(ctx context.Context, executor string, tasks []workflow.Task[string], policy workflow.ReadyPolicy[string], dispatch func(workflow.Descriptor)) (workflow.Results[string], error) {
+	if executor == "forkJoin" {
+		plan := workflow.ForkPlan{Regions: []string{"policy"}, Locate: func(workflow.Descriptor) (workflow.Placement, error) {
+			return workflow.Placement{}, nil
+		}}
+		return workflow.ExecuteForkJoinWithPolicy(ctx, tasks, 1, 1, plan, policy, dispatch)
 	}
-	s.RankUpdates[0].Ranks["vector:a"] = 0
-	if r.Snapshot().RankUpdates[0].Ranks["vector:a"] != 501 {
-		t.Fatal("rank history aliases recorder")
-	}
-	order = nil
-	policy.FutureTails = nil
-	if _, err := workflow.ExecutePoolWithPolicy(context.Background(), tasks, 1, 1, policy, func(d workflow.Descriptor) { order = append(order, d.ID) }); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(order, []string{"vector:b", "vector:a"}) {
-		t.Fatal("ties ignored ready insertion order")
-	}
+	return workflow.ExecutePoolWithPolicy(ctx, tasks, 1, 1, policy, dispatch)
 }

@@ -1,6 +1,6 @@
 # Code walkthrough: shared application, sequential T1, and sequential T2
 
-Originally documented at `de145f9`; updated 2026-11-07 for the pool, critical-path policy and FIFO fixed fork-join.
+Originally documented at `de145f9`; updated 2026-11-07 for the pool, critical-path policy and fixed fork-join with both policies.
 This is a source-oriented walkthrough of the implemented program, including its
 normal path, data contracts, algorithms, instrumentation, error paths, and tests.
 It complements the short [engine overview](../engine.md), the focused
@@ -283,7 +283,7 @@ from setup. Metadata absence is recorded without stopping otherwise valid work.
 
 `metrics.New(nil)` creates a fresh recorder with `time.Now` as its clock.
 An initial empty snapshot, resolved settings, identity, inputs, and metadata go
-to [Create](../../engine/internal/runrecord/record.go#L162). It creates the output parent if necessary, reserves a
+to [Create](../../engine/internal/runrecord/record.go#L165). It creates the output parent if necessary, reserves a
 unique `run-*` directory, assigns schema version 1 and the run ID, sets purpose
 `development`, and writes a manifest with workflow `running`, persistence
 `pending`, quality `not_evaluated`, and `run.json` as its only artifact path.
@@ -482,7 +482,7 @@ errors and handled context cancellation, not arbitrary panics or process death.
 
 ## 5. Sequential T1: direct document and topic aggregation
 
-Use `-executor sequential -topology T1`. Main builders are [buildInitialTasks](../../engine/internal/analysis/run.go#L172),
+Use `-executor sequential -topology T1`. Main builders are [buildInitialTasks](../../engine/internal/analysis/run.go#L174),
 [buildSourceAnalysisTasks](../../engine/internal/analysis/cpu.go#L15), [classificationTask](../../engine/internal/analysis/inference.go#L40), and
 [buildTopicTasks](../../engine/internal/analysis/topic.go#L13). The CPU branch in the next section is shared with T2.
 
@@ -759,7 +759,7 @@ layers for every externally constructed `Vector` or `Corpus` value.
 Use `-executor sequential -topology T2`. It still uses [Execute](../../engine/internal/workflow/sequential.go#L126),
 the same CPU builder, classification validator, model adapter, report assembler,
 metrics, and run writer. Changed construction is in [planning.go](../../engine/internal/analysis/planning.go), [hierarchy.go](../../engine/internal/analysis/hierarchy.go),
-the T2 branch of [buildInitialTasks](../../engine/internal/analysis/run.go#L172), and [buildTopicTasks](../../engine/internal/analysis/topic.go#L13).
+the T2 branch of [buildInitialTasks](../../engine/internal/analysis/run.go#L174), and [buildTopicTasks](../../engine/internal/analysis/topic.go#L13).
 
 ### 7.1 Initial graph: preparation and classification, without summary roots yet
 
@@ -1261,7 +1261,7 @@ semantic equivalence, or model quality. No sources are automatically removed.
 ### 10.3 Snapshot once and finalize the run
 
 Back in main, the CLI obtains the completed recorder snapshot and calls
-[Writer.Finalize](../../engine/internal/runrecord/record.go#L190) with the partial/complete result, workflow error,
+[Writer.Finalize](../../engine/internal/runrecord/record.go#L193) with the partial/complete result, workflow error,
 and measured setup duration. The writer is coordinator-owned and finalizable
 once; it is not a concurrent worker API.
 
@@ -1307,7 +1307,7 @@ server value; neither is inferred from the client machine's environment.
 
 ### 10.5 Write manifest and domain artifacts
 
-[Writer.write](../../engine/internal/runrecord/record.go#L252) JSON-encodes the manifest with indentation, creates a
+[Writer.write](../../engine/internal/runrecord/record.go#L255) JSON-encodes the manifest with indentation, creates a
 temporary sibling `.run-*.tmp`, writes a trailing newline, syncs/closes the file,
 then renames it to `run.json`. Deferred cleanup removes the temporary path if
 still present. If replacement fails, the earlier running record can remain.
@@ -1403,8 +1403,8 @@ attributing timing differences to scheduling.
   correctness and payload immutability are internal contracts.
 - Word counts and semantic faithfulness are not enforced. Lexical overlap is not
   semantic similarity or a verified duplicate detector.
-- Pool/admission, pool critical-path selection and FIFO fixed fork-join are implemented.
-  Fork-join criticalPath, MapReduce, server parallelism control, CPU/GPU utilization profiling, controlled
+- Pool/admission, shared critical-path selection and fixed fork-join are implemented.
+  MapReduce, server parallelism control, CPU/GPU utilization profiling, controlled
   campaigns, experiment-purpose flags, and comparison export remain future work.
 
 These limits describe the reference implementation; this documentation does not
@@ -1694,7 +1694,7 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | `Run` | function | [line 89](../../engine/internal/analysis/run.go#L89) |
 | `RunWithConfig` | function | [line 94](../../engine/internal/analysis/run.go#L94) |
 | `RunConfigured` | function | [line 101](../../engine/internal/analysis/run.go#L101) |
-| `buildInitialTasks` | function | [line 172](../../engine/internal/analysis/run.go#L172) |
+| `buildInitialTasks` | function | [line 174](../../engine/internal/analysis/run.go#L174) |
 
 ### internal/analysis/save.go
 
@@ -1830,15 +1830,15 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | `Config` | type | [line 23](../../engine/internal/runrecord/record.go#L23) |
 | `FixedConfig` | type | [line 41](../../engine/internal/runrecord/record.go#L41) |
 | `Resolve` | function | [line 64](../../engine/internal/runrecord/record.go#L64) |
-| `Identity` | type | [line 103](../../engine/internal/runrecord/record.go#L103) |
-| `Outcome` | type | [line 114](../../engine/internal/runrecord/record.go#L114) |
-| `Artifacts` | type | [line 122](../../engine/internal/runrecord/record.go#L122) |
-| `Measurements` | type | [line 128](../../engine/internal/runrecord/record.go#L128) |
-| `Manifest` | type | [line 139](../../engine/internal/runrecord/record.go#L139) |
-| `Writer` | type | [line 154](../../engine/internal/runrecord/record.go#L154) |
-| `Create` | function | [line 162](../../engine/internal/runrecord/record.go#L162) |
-| `Writer.Finalize` | method | [line 190](../../engine/internal/runrecord/record.go#L190) |
-| `Writer.write` | method | [line 252](../../engine/internal/runrecord/record.go#L252) |
+| `Identity` | type | [line 106](../../engine/internal/runrecord/record.go#L106) |
+| `Outcome` | type | [line 117](../../engine/internal/runrecord/record.go#L117) |
+| `Artifacts` | type | [line 125](../../engine/internal/runrecord/record.go#L125) |
+| `Measurements` | type | [line 131](../../engine/internal/runrecord/record.go#L131) |
+| `Manifest` | type | [line 142](../../engine/internal/runrecord/record.go#L142) |
+| `Writer` | type | [line 157](../../engine/internal/runrecord/record.go#L157) |
+| `Create` | function | [line 165](../../engine/internal/runrecord/record.go#L165) |
+| `Writer.Finalize` | method | [line 193](../../engine/internal/runrecord/record.go#L193) |
+| `Writer.write` | method | [line 255](../../engine/internal/runrecord/record.go#L255) |
 
 ### internal/workflow/forkjoin.go
 
@@ -1848,6 +1848,7 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | `ForkPlan` | type | [line 19](../../engine/internal/workflow/forkjoin.go#L19) |
 | `assignPartitions` | function | [line 26](../../engine/internal/workflow/forkjoin.go#L26) |
 | `ExecuteForkJoin` | function | [line 62](../../engine/internal/workflow/forkjoin.go#L62) |
+| `ExecuteForkJoinWithPolicy` | function | [line 69](../../engine/internal/workflow/forkjoin.go#L69) |
 
 ### internal/workflow/pool.go
 
@@ -1855,17 +1856,22 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | --- | --- | --- |
 | `ExecutePool` | function | [line 13](../../engine/internal/workflow/pool.go#L13) |
 | `ExecutePoolWithPolicy` | function | [line 19](../../engine/internal/workflow/pool.go#L19) |
-| `expandTasks` | function | [line 200](../../engine/internal/workflow/pool.go#L200) |
+| `expandTasks` | function | [line 180](../../engine/internal/workflow/pool.go#L180) |
 
 ### internal/workflow/priority.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `Costs` | type | [line 11](../../engine/internal/workflow/priority.go#L11) |
-| `Costs.Families` | method | [line 29](../../engine/internal/workflow/priority.go#L29) |
-| `Costs.Validate` | method | [line 35](../../engine/internal/workflow/priority.go#L35) |
-| `PoolPolicy` | type | [line 46](../../engine/internal/workflow/priority.go#L46) |
-| `UpwardRanks` | function | [line 55](../../engine/internal/workflow/priority.go#L55) |
+| `Costs` | type | [line 13](../../engine/internal/workflow/priority.go#L13) |
+| `Costs.Families` | method | [line 31](../../engine/internal/workflow/priority.go#L31) |
+| `Costs.Validate` | method | [line 37](../../engine/internal/workflow/priority.go#L37) |
+| `ReadyPolicy` | type | [line 49](../../engine/internal/workflow/priority.go#L49) |
+| `PoolPolicy` | type | [line 57](../../engine/internal/workflow/priority.go#L57) |
+| `readyPolicy` | type | [line 61](../../engine/internal/workflow/priority.go#L61) |
+| `newReadyPolicy` | function | [line 67](../../engine/internal/workflow/priority.go#L67) |
+| `readyPolicy.update` | method | [line 81](../../engine/internal/workflow/priority.go#L81) |
+| `readyPolicy.choose` | method | [line 99](../../engine/internal/workflow/priority.go#L99) |
+| `UpwardRanks` | function | [line 106](../../engine/internal/workflow/priority.go#L106) |
 
 ### internal/workflow/sequential.go
 
@@ -1912,7 +1918,7 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 
 | Test function | Source |
 | --- | --- |
-| `TestForkJoinTopologyParity` | [line 15](../../engine/tests/internal/analysis/forkjoin_test.go#L15) |
+| `TestForkJoinTopologyParity` | [line 17](../../engine/tests/internal/analysis/forkjoin_test.go#L17) |
 
 ### tests/internal/analysis/pool_test.go
 
@@ -1990,6 +1996,14 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | `TestPersistenceFailures` | [line 190](../../engine/tests/internal/runrecord/record_test.go#L190) |
 | `TestInputIdentity` | [line 247](../../engine/tests/internal/runrecord/record_test.go#L247) |
 
+### tests/internal/workflow/forkjoin_priority_test.go
+
+| Test function | Source |
+| --- | --- |
+| `TestForkJoinCriticalPathScope` | [line 16](../../engine/tests/internal/workflow/forkjoin_priority_test.go#L16) |
+| `TestForkJoinCriticalPathExpansion` | [line 87](../../engine/tests/internal/workflow/forkjoin_priority_test.go#L87) |
+| `TestForkJoinCriticalPathFailureJoinsWorkers` | [line 117](../../engine/tests/internal/workflow/forkjoin_priority_test.go#L117) |
+
 ### tests/internal/workflow/forkjoin_test.go
 
 | Test function | Source |
@@ -2001,17 +2015,17 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 
 | Test function | Source |
 | --- | --- |
-| `TestPoolAdmissionAndWorkerBound` | [line 16](../../engine/tests/internal/workflow/pool_test.go#L16) |
-| `TestPoolFailureJoinsWorkers` | [line 116](../../engine/tests/internal/workflow/pool_test.go#L116) |
-| `TestPoolCancellationAndExpansion` | [line 157](../../engine/tests/internal/workflow/pool_test.go#L157) |
-| `TestPoolActiveCancellation` | [line 182](../../engine/tests/internal/workflow/pool_test.go#L182) |
+| `TestPoolAdmissionAndWorkerBound` | [line 17](../../engine/tests/internal/workflow/pool_test.go#L17) |
+| `TestPoolFailureJoinsWorkers` | [line 121](../../engine/tests/internal/workflow/pool_test.go#L121) |
+| `TestPoolCancellationAndExpansion` | [line 162](../../engine/tests/internal/workflow/pool_test.go#L162) |
+| `TestPoolActiveCancellation` | [line 187](../../engine/tests/internal/workflow/pool_test.go#L187) |
 
 ### tests/internal/workflow/priority_test.go
 
 | Test function | Source |
 | --- | --- |
 | `TestCriticalPathRanksAndSelection` | [line 18](../../engine/tests/internal/workflow/priority_test.go#L18) |
-| `TestCriticalPathTiesForecastAndSnapshot` | [line 50](../../engine/tests/internal/workflow/priority_test.go#L50) |
+| `TestCriticalPathTiesForecastAndSnapshot` | [line 52](../../engine/tests/internal/workflow/priority_test.go#L52) |
 
 ### tests/internal/workflow/sequential_test.go
 
@@ -2031,7 +2045,7 @@ The [pool chapter](persistent-pool.md) documents the complete second-executor fl
 
 ## Critical-path integration update
 
-The [critical-path guide](critical-path.md) documents the additional pool policy. analysis/priority.go loads strict frozen cost profiles and forecasts unregistered continuations from plans/classification outputs. workflow/priority.go computes reverse-topological upward ranks. ExecutePoolWithPolicy shares the FIFO dispatcher/admission/shutdown machinery and selects highest rank among admissible ready tasks, retaining FIFO ties. metrics records owned rank_updates. Main accepts -policy and -cost-profile; runrecord preserves all estimates and source identity. Full graph ranks replace conservative tails after membership expansion. No live Run duration updates costs.
+The [critical-path guide](critical-path.md) documents the policy shared by the pool and fixed fork-join. analysis/priority.go loads strict frozen cost profiles and forecasts unregistered continuations from plans/classification outputs. workflow/priority.go computes reverse-topological upward ranks. ExecutePoolWithPolicy and ExecuteForkJoinWithPolicy share ReadyPolicy state for validation, forecasts, rank updates, audit and selection. The pool admits globally ready work; fork-join admits only the current region's tasks on idle fixed lanes. Both select highest logical rank and retain FIFO ties. metrics records owned rank_updates. Main accepts -policy and -cost-profile; runrecord preserves all estimates and source identity. Full graph ranks replace conservative tails after membership expansion. No live Run duration updates costs.
 
 ## Fixed fork-join integration update
 
@@ -2045,8 +2059,10 @@ The persistent pool still has one worker lifetime and global load balancing.
 
 Region forks/joins are extra scheduling barriers, recorded separately from DAG
 edges. All T2 groups retain document/topic lane affinity; no recursive subgroup
-forks are implemented. FIFO selection considers dependency-ready tasks on idle
-assigned lanes with available inference capacity. The chapter explains why this
+forks are implemented. Policy selection considers dependency-ready tasks on idle
+assigned lanes with available inference capacity. FIFO selects the earliest;
+criticalPath selects greatest logical rank with FIFO ties. Upward ranks omit
+extra executor barriers and lane/resource contention. The chapter explains why this
 can idle workers and reduce overlap compared with the pool.
 
 `metrics.Placement`, `RegionStart` and `RegionEnd` capture one-based ownership and
@@ -2056,3 +2072,39 @@ publication. `runrecord.Resolve` records `workflow-joined-v2` and the frozen
 partition/policy identities. This additive record change distinguishes the
 previous pool report-publication boundary. Source/test indexes include the new
 executor, reusable worker infrastructure, parity and lifecycle checks.
+
+## Shared policy integration for fixed fork-join
+
+[ReadyPolicy](../../engine/internal/workflow/priority.go) now names the generic
+policy configuration; `PoolPolicy` remains an alias so existing callers compile.
+Its private `readyPolicy` state holds the frozen configuration, recorder and
+current ranks. `newReadyPolicy` validates names and required costs. The `update`
+method invokes the unchanged domain forecast, runs `UpwardRanks` and records
+owned maps. The `choose` method calls the shared `selectReady` with the executor's
+admissibility predicate. FIFO skips all rank/forecast computation.
+
+[RunConfigured](../../engine/internal/analysis/run.go) builds one identical policy
+configuration before selecting the concurrent executor. No prompts, lexical
+methods, T2 chunking/groups or routing callbacks change. Generic executors need
+no document or model knowledge. [ExecuteForkJoinWithPolicy](../../engine/internal/workflow/forkjoin.go)
+wraps the same region traversal as FIFO; the original `ExecuteForkJoin` remains
+its FIFO convenience wrapper.
+
+Fork-join initializes ranks after registration and before the first fork, then
+updates after each successful nonterminal publication, including expansion.
+Each next dispatch uses the updated state. No extra update is added solely for
+crossing a region boundary. A rank/forecast error follows the same cancellation,
+drain and join cleanup path; previously published values remain available.
+
+Ranks cover the logical graph and forecasts, including future-region nodes, but
+only current-region tasks on idle assigned lanes with inference capacity can
+compete. Later regions cannot open early and tasks cannot migrate. The policy
+therefore prioritizes logical criticality under structural constraints rather
+than predicting the exact critical path of the final resource-limited schedule.
+
+`runrecord.Resolve` saves
+`critical-path-static-regions-conservative-tails-v1` for this variant, together
+with the original frozen partition rule, joined timing boundary and profile
+values/path/hash. The same `metrics.rank_updates` audit shape is reused. See the
+[policy guide](critical-path.md) and [fork-join chapter](fixed-fork-join.md) for
+commands, validation, limitations and test references.

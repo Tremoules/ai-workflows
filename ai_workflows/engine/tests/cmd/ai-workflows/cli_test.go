@@ -48,7 +48,7 @@ func TestCLIRecords(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
-	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
+	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "fork-critical-T1", "fork-critical-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
 		t.Run(mode, func(t *testing.T) {
 			input := t.TempDir()
 			output := t.TempDir()
@@ -99,7 +99,7 @@ func TestCLIRecords(t *testing.T) {
 			}))
 			defer server.Close()
 			topology := "T1"
-			if mode == "T2" || mode == "pool-T2" || mode == "fork-T2" || mode == "pool-critical-T2" {
+			if mode == "T2" || mode == "pool-T2" || mode == "fork-T2" || mode == "fork-critical-T2" || mode == "pool-critical-T2" {
 				topology = "T2"
 			}
 			args := []string{"-executor", "sequential", "-topology", topology, "-dataset", input, "-output", output, "-ollama-url", server.URL, "-model", "fake", "-chunk-bytes", "80", "-classification-bytes", "64", "-top-terms", "7"}
@@ -150,8 +150,15 @@ func TestCLIRecords(t *testing.T) {
 					}
 				}
 			}
+			expectedPolicy := "critical-path-conservative-tails-v1"
+			if strings.HasPrefix(mode, "fork-") {
+				expectedPolicy = "fifo-static-regions-v1"
+				if strings.Contains(mode, "critical") {
+					expectedPolicy = "critical-path-static-regions-conservative-tails-v1"
+				}
+			}
 			if strings.Contains(mode, "critical") {
-				if record.Config.Workflow.CostProfile.SHA256 == "" || len(record.Metrics.RankUpdates) == 0 || *record.Config.SchedulerPolicy != "critical-path-conservative-tails-v1" {
+				if record.Config.Workflow.CostProfile.SHA256 == "" || len(record.Metrics.RankUpdates) == 0 || *record.Config.SchedulerPolicy != expectedPolicy {
 					t.Fatal("missing critical-path audit/config")
 				}
 				if len(record.Metrics.RankUpdates[0].FutureTails) == 0 || len(record.Metrics.RankUpdates[len(record.Metrics.RankUpdates)-1].FutureTails) != 0 {
@@ -159,7 +166,7 @@ func TestCLIRecords(t *testing.T) {
 				}
 			}
 			if strings.HasPrefix(mode, "fork-") {
-				if record.Metrics.WorkersJoinedNS == nil || len(record.Metrics.Regions) != 4 || record.Config.Fixed.TimingBoundary != "workflow-joined-v2" || *record.Config.SchedulerPolicy != "fifo-static-regions-v1" {
+				if record.Metrics.WorkersJoinedNS == nil || len(record.Metrics.Regions) != 4 || record.Config.Fixed.TimingBoundary != "workflow-joined-v2" || *record.Config.SchedulerPolicy != expectedPolicy {
 					t.Fatal("missing fork/join configuration or lifecycle")
 				}
 				for i, event := range record.Metrics.Regions {

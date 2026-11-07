@@ -1,6 +1,6 @@
-# Critical-path selection in the persistent worker pool
+# Shared critical-path selection: pool and fixed fork-join
 
-Implemented for T1 and T2, 2026-11-07. This is a ready-task policy, not another
+Implemented for both concurrent executors on T1/T2, 2026-11-07. This is a ready-task policy, not another
 executor or a change to lexical/inference work. FIFO remains the default.
 
 ## Run
@@ -13,8 +13,8 @@ go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -infere
 ```
 
 Use `-policy fifo` for the default pool policy. Sequential accepts only its default
-`fifo` setting (its reference traversal is unchanged); criticalPath requires the
-pool. A cost profile is mandatory for criticalPath and rejected for FIFO rather
+`fifo` setting (its reference traversal is unchanged); criticalPath requires
+`masterWorker` or `forkJoin`. Substitute `-executor forkJoin` in either command. A cost profile is mandatory for criticalPath and rejected for FIFO rather
 than silently ignored. The supplied [development profile](../../data/costs/README.md)
 is explicitly unmeasured, not a calibrated pilot or benchmark conclusion.
 
@@ -48,16 +48,35 @@ the continuation **after** a node, without counting its cost twice. The graph is
 validated and sums are checked for integer overflow. Unknown task families or
 invalid hypothetical-tail targets are errors, not zero-cost fallback.
 
-[ExecutePoolWithPolicy](../../engine/internal/workflow/pool.go) selects the greatest
+[ExecutePoolWithPolicy](../../engine/internal/workflow/pool.go) and
+[ExecuteForkJoinWithPolicy](../../engine/internal/workflow/forkjoin.go) select the greatest
 rank among ready, currently admissible entries. Equal ranks retain ready-queue
 insertion order; that order is unique, so no further task-ID tie occurs in this
 queue representation. Initial/batch readiness uses stable definition order.
 Priority never bypasses dependencies or the inference limit. A high-rank inference
 task blocked by capacity stays queued while admissible CPU work can advance.
 
-The same coordinator, exactly-p workers, dependency snapshots, Run closures,
-shared expansion method, publication rules and shutdown path serve both policies.
-The existing `ExecutePool` API remains a FIFO wrapper. No work stealing is added.
+Each executor retains its own coordinator structure, dependency snapshots, Run
+closures, expansion/publication and shutdown path across policies. Both share
+`ReadyPolicy` / `readyPolicy` for policy validation, forecasts, rank computation,
+audit snapshots and selection; `PoolPolicy` is a compatibility alias. The existing
+`ExecutePool` and `ExecuteForkJoin` APIs remain FIFO wrappers. No work stealing is added.
+
+### Fork-join eligibility and rank interpretation
+
+The pool considers globally ready work. Fixed fork-join restricts candidates to
+the active region and idle assigned lanes, then applies the same greatest-rank
+selection across that permitted set. Both respect inference admission; equal
+ranks preserve FIFO ties. A high-rank task in a busy lane/future region cannot
+block lower-ranked admissible work or migrate to another lane. Existing region
+joins and flat T2 branch affinity remain exactly as documented in the
+[fork-join guide](fixed-fork-join.md).
+
+Upward ranks and future tails describe the logical DAG; they do not add synthetic
+edges for region joins or model fixed-lane contention, resource capacity or GPU
+queueing. Thus criticalPath is a constrained ready-task heuristic, not the exact
+critical path of the executor's final schedule. Logical graph/costs remain shared
+across strategies; eligibility and extra barriers determine how priority can act.
 
 ## Unknown routing and dynamic T2 structure
 
@@ -97,7 +116,9 @@ refines them without using measured Run durations.
 ## Audit and measurement
 
 `workflow_config.policy` and `cost_profile` are recorded in results and `run.json`.
-The run-level scheduler identifier is `critical-path-conservative-tails-v1`.
+The pool scheduler identifier is `critical-path-conservative-tails-v1`;
+fork-join uses `critical-path-static-regions-conservative-tails-v1` and retains its
+existing partition rule and region/placement observations.
 The metrics snapshot contains `rank_updates`, each with workflow offset `at_ns`,
 `ranks_ns` for registered tasks, and `future_tails_ns`. These owned snapshots
 permit inspection of rank changes alongside task completion/classification data.
@@ -116,8 +137,9 @@ Do not assume criticalPath is faster or treat an unmeasured profile as pilot dat
 upward ranks, asymmetric ordering against FIFO, stable ties, future-tail priority,
 missing/invalid estimates and owned rank-history snapshots. Admission tests run
 both policies and prove CPU progress around blocked model capacity.
-[Topology parity](../../engine/tests/internal/analysis/pool_test.go) compares every
+[Pool parity](../../engine/tests/internal/analysis/pool_test.go) and
+[fork-join parity](../../engine/tests/internal/analysis/forkjoin_test.go) compare every
 typed task output and the final report against sequential for both topologies.
 [CLI integration](../../engine/tests/cmd/ai-workflows/cli_test.go) exercises both
-critical-path topologies, frozen profile identity, and transition from forecast
+critical-path topologies for both executors, frozen profile identity, and transition from forecast
 tails to the complete graph. All use deterministic/fake models; no GPU is needed.

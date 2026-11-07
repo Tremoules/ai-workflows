@@ -5,7 +5,7 @@ Current implementation update (2026-11-07): [persistent worker pool](engine/pers
 Agreed scope revision: 2026-10-22. Mixed T1 sequential now implements CPU lexical
 analysis, per-document classification/summaries, and the complete report. T2
 sequential now reuses the CPU branch with explicit chunks and hierarchical reductions.
-Persistent pool and FIFO fixed fork-join support both topologies; MapReduce remains future work. See [engine.md](engine.md)
+Persistent pool and fixed fork-join support both policies and topologies; MapReduce remains future work. See [engine.md](engine.md)
 for shared architecture, [sequential T1](engine/sequential-t1.md) for implemented
 task flow/source references, and [strategy.md](strategy.md) for evaluation tracks.
 

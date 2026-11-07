@@ -17,7 +17,7 @@ go run ./cmd/ai-workflows -executor sequential -topology T2
 go run ./cmd/ai-workflows -executor sequential -topology T2 -chunk-bytes 1800 -classification-bytes 2400 -group-size 2
 ```
 
-`-executor sequential` selects the reference executor; masterWorker is implemented in the [pool guide](persistent-pool.md); forkJoin is implemented with FIFO in the [fixed guide](fixed-fork-join.md); mapReducer remains unimplemented. T1 remains the default topology. Topology names are case-insensitive and saved as `T1` or
+`-executor sequential` selects the reference executor; masterWorker is implemented in the [pool guide](persistent-pool.md); forkJoin is implemented with FIFO and criticalPath in the [fixed guide](fixed-fork-join.md); mapReducer remains unimplemented. T1 remains the default topology. Topology names are case-insensitive and saved as `T1` or
 `T2`. Existing transport, generation, timeout, and lexical flags apply unchanged.
 See the [configuration table](../../README.md#configuration).
 

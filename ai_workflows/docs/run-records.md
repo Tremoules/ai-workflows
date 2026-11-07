@@ -233,9 +233,12 @@ The [critical-path guide](engine/critical-path.md) specifies workflow_config.pol
 The [fork-join guide](engine/fixed-fork-join.md) defines four nonoverlapping
 `metrics.regions` events (ID/name, workers, start/end, status/error) and per-task
 `region_id` / `partition_id`. These IDs are one-based. The assigned worker ID
-equals its partition ID; worker IDs restart per region. The policy identity is
-`fifo-static-regions-v1` and `config.fixed.partition_rule` identifies the frozen
-document/topic/pair mapping. Other executors leave placement fields null and the
+equals its partition ID; worker IDs restart per region. Policy identity is
+`fifo-static-regions-v1` for FIFO or
+`critical-path-static-regions-conservative-tails-v1` for criticalPath; `config.fixed.partition_rule` identifies the frozen
+document/topic/pair mapping. Both policies share that mapping and all region joins.
+CriticalPath adds the same frozen profile identity and rank-update snapshots as
+the pool. These ranks describe logical dependencies, not extra structural joins. Other executors leave placement fields null and the
 region list empty. Region-relative readiness excludes earlier barrier waiting.
 
 Concurrent success now ends after executor shutdown, recorded in

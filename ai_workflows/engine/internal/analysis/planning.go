@@ -36,8 +36,8 @@ func (c WorkflowConfig) Validate() error {
 		return fmt.Errorf("policy must be fifo or criticalPath")
 	}
 	if c.Policy == "criticalPath" {
-		if c.Executor != "masterWorker" {
-			return fmt.Errorf("criticalPath requires masterWorker")
+		if c.Executor != "masterWorker" && c.Executor != "forkJoin" {
+			return fmt.Errorf("criticalPath requires masterWorker or forkJoin")
 		}
 		if err := c.CostProfile.Validate(); err != nil {
 			return err

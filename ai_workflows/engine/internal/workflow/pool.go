@@ -11,19 +11,15 @@ import (
 // goroutines. Only this calling goroutine owns readiness, expansion and publication.
 // Inference admission is coordinator-side: a blocked model task occupies no worker.
 func ExecutePool[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, onDispatch func(Descriptor)) (Results[V], error) {
-	return ExecutePoolWithPolicy(ctx, initial, workers, inferenceLimit, PoolPolicy[V]{Name: "fifo"}, onDispatch)
+	return ExecutePoolWithPolicy(ctx, initial, workers, inferenceLimit, ReadyPolicy[V]{Name: "fifo"}, onDispatch)
 }
 
 // ExecutePoolWithPolicy changes ready-task priority only. Admission, expansion,
 // ownership, Run methods and failure shutdown are identical for both policies.
-func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, policy PoolPolicy[V], onDispatch func(Descriptor)) (Results[V], error) {
-	if policy.Name != "fifo" && policy.Name != "criticalPath" {
-		return nil, fmt.Errorf("policy must be fifo or criticalPath")
-	}
-	if policy.Name == "criticalPath" {
-		if err := policy.Costs.Validate(); err != nil {
-			return nil, err
-		}
+func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, policy ReadyPolicy[V], onDispatch func(Descriptor)) (Results[V], error) {
+	selection, err := newReadyPolicy(policy, metrics.FromContext(ctx))
+	if err != nil {
+		return nil, err
 	}
 	if workers < 1 || inferenceLimit < 1 {
 		return nil, fmt.Errorf("workers and inference limit must be positive")
@@ -67,22 +63,6 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 	}
 	state := map[string]string{}
 	ready := []Task[V]{}
-	ranks := map[string]int64{}
-	updateRanks := func() error {
-		if policy.Name != "criticalPath" {
-			return nil
-		}
-		tails := map[string]int64{}
-		if policy.FutureTails != nil {
-			tails = policy.FutureTails(results)
-		}
-		var err error
-		ranks, err = UpwardRanks(tasks, policy.Costs, tails)
-		if err == nil {
-			recorder.Priorities(ranks, tails)
-		}
-		return err
-	}
 	observeCapacity := func() {
 		for _, task := range ready {
 			recorder.Capacity(task.ID, task.Resource == Inference && inferenceActive >= inferenceLimit)
@@ -109,17 +89,17 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 	}
 	enqueue()
 	observeCapacity()
-	if err := updateRanks(); err != nil {
+	if err := selection.update(tasks, results); err != nil {
 		return results, err
 	}
 	for len(results) < len(tasks) {
 		if err := ctx.Err(); err != nil {
 			return results, err
 		}
-		// FIFO among currently admissible tasks. Skip a capacity-blocked inference
+		// Apply the shared policy to admissible tasks. Skip a capacity-blocked inference
 		// entry without removing it, allowing ready CPU/coordination work to advance.
 		for len(idle) > 0 {
-			index := selectReady(ready, func(task Task[V]) bool { return task.Resource != Inference || inferenceActive < inferenceLimit }, policy.Name, ranks)
+			index := selection.choose(ready, func(task Task[V]) bool { return task.Resource != Inference || inferenceActive < inferenceLimit })
 			if index < 0 {
 				break
 			}
@@ -187,7 +167,7 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 		enqueue()
 		observeCapacity()
 		if len(results) < len(tasks) {
-			if err := updateRanks(); err != nil {
+			if err := selection.update(tasks, results); err != nil {
 				return results, err
 			}
 		}
@@ -195,7 +175,7 @@ func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], worker
 	return results, ctx.Err()
 }
 
-// expandTasks is shared by both executors, preserving atomic whole-batch graph
+// expandTasks is shared by all executors, preserving atomic whole-batch graph
 // validation and insertion order independently of how task Run was executed.
 func expandTasks[V any](tasks []Task[V], producer Task[V], value V) ([]Task[V], []Task[V], error) {
 	if producer.Expand == nil {

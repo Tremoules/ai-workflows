@@ -1,4 +1,4 @@
-// Command ai-workflows runs document analysis using sequential or pooled execution.
+// Command ai-workflows runs document analysis using sequential, pooled or fixed fork-join execution.
 package main
 
 import (
@@ -38,10 +38,10 @@ func run() error {
 	timeout := flag.Duration("timeout", 5*time.Minute, "Timeout per model request, for example 5m")
 	lexicalDefaults := lexical.DefaultConfig()
 	workflowDefaults := analysis.DefaultWorkflowConfig()
-	policyName := flag.String("policy", workflowDefaults.Policy, "Pool ready policy: fifo or criticalPath")
+	policyName := flag.String("policy", workflowDefaults.Policy, "Ready policy: fifo or criticalPath (concurrent executors)")
 	costPath := flag.String("cost-profile", "", "Frozen JSON family estimates required for criticalPath")
 	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (mapReducer is not implemented)")
-	workers := flag.Int("workers", workflowDefaults.Workers, "Persistent pool worker goroutines (sequential requires 1)")
+	workers := flag.Int("workers", workflowDefaults.Workers, "Concurrent task worker goroutines (sequential requires 1)")
 	inferenceLimit := flag.Int("inference-limit", workflowDefaults.InferenceLimit, "Maximum concurrently admitted inference tasks (separate from Ollama server parallelism)")
 	topology := flag.String("topology", workflowDefaults.Topology, "Workload topology: T1 or T2")
 	chunkBytes := flag.Int("chunk-bytes", workflowDefaults.ChunkBytes, "T2 maximum UTF-8 source bytes per chunk")

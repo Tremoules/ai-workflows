@@ -57,9 +57,20 @@ func assignPartitions[V any](tasks []Task[V], plan ForkPlan, workers, current in
 
 // ExecuteForkJoin forks exactly workers lane goroutines per region, waits for all
 // regional work and joins those goroutines before the next fork. It shares Run,
-// FIFO selection, validation, expansion and observation methods with the pool,
+// policy selection, validation, expansion and observation methods with the pool,
 // but uses frozen ownership and structural joins instead of global load balancing.
 func ExecuteForkJoin[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, plan ForkPlan, onDispatch func(Descriptor)) (Results[V], error) {
+	return ExecuteForkJoinWithPolicy(ctx, initial, workers, inferenceLimit, plan, ReadyPolicy[V]{Name: "fifo"}, onDispatch)
+}
+
+// ExecuteForkJoinWithPolicy changes selection only within the active region and
+// idle assigned lanes. Ranks describe the shared logical DAG, not extra region
+// barriers, and never permit migration, dependency bypass or excess inference.
+func ExecuteForkJoinWithPolicy[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, plan ForkPlan, policy ReadyPolicy[V], onDispatch func(Descriptor)) (Results[V], error) {
+	selection, err := newReadyPolicy(policy, metrics.FromContext(ctx))
+	if err != nil {
+		return nil, err
+	}
 	if workers < 1 || inferenceLimit < 1 {
 		return nil, fmt.Errorf("workers and inference limit must be positive")
 	}
@@ -82,6 +93,9 @@ func ExecuteForkJoin[V any](ctx context.Context, initial []Task[V], workers, inf
 	}
 	for _, task := range tasks {
 		register(task)
+	}
+	if err := selection.update(tasks, results); err != nil {
+		return results, err
 	}
 	for regionIndex, name := range plan.Regions {
 		if err := ctx.Err(); err != nil {
@@ -155,9 +169,9 @@ func ExecuteForkJoin[V any](ctx context.Context, initial []Task[V], workers, inf
 					return err
 				}
 				for {
-					index := selectReady(ready, func(task Task[V]) bool {
+					index := selection.choose(ready, func(task Task[V]) bool {
 						return !busy[positions[task.ID].Partition] && (task.Resource != Inference || inferenceActive < inferenceLimit)
-					}, "fifo", nil)
+					})
 					if index < 0 {
 						break
 					}
@@ -232,6 +246,11 @@ func ExecuteForkJoin[V any](ctx context.Context, initial []Task[V], workers, inf
 				}
 				enqueue()
 				capacity()
+				if len(results) < len(tasks) {
+					if err := selection.update(tasks, results); err != nil {
+						return err
+					}
+				}
 			}
 			return nil
 		}()

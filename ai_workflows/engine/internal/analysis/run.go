@@ -135,14 +135,16 @@ func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config
 	}
 	var outputs inputs
 	var err error
+	// Both concurrent executors receive the same frozen policy and forecast.
+	// Each executor separately restricts which ready tasks it can dispatch.
+	policy := workflow.ReadyPolicy[TaskOutput]{Name: workflowConfig.Policy, Costs: workflowConfig.CostProfile.Costs}
+	if workflowConfig.Policy == "criticalPath" {
+		policy.FutureTails = priorityForecast(dataset, workflowConfig)
+	}
 	if workflowConfig.Executor == "masterWorker" {
-		policy := workflow.PoolPolicy[TaskOutput]{Name: workflowConfig.Policy, Costs: workflowConfig.CostProfile.Costs}
-		if workflowConfig.Policy == "criticalPath" {
-			policy.FutureTails = priorityForecast(dataset, workflowConfig)
-		}
 		outputs, err = workflow.ExecutePoolWithPolicy(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, policy, onDispatch)
 	} else if workflowConfig.Executor == "forkJoin" {
-		outputs, err = workflow.ExecuteForkJoin(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, fixedForkPlan(dataset, workflowConfig.Workers), onDispatch)
+		outputs, err = workflow.ExecuteForkJoinWithPolicy(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, fixedForkPlan(dataset, workflowConfig.Workers), policy, onDispatch)
 	} else {
 		outputs, err = workflow.Execute(ctx, tasks, onDispatch)
 	}

@@ -1,11 +1,11 @@
-# Fixed fork-join: FIFO on T1 and T2
+# Fixed fork-join: FIFO and critical path on T1 and T2
 
-Implemented 2026-11-07. This is the first fixed fork-join variant, selected with
+Implemented 2026-11-07. This fixed fork-join variant is selected with
 `-executor forkJoin`. It runs the same task graph, lexical methods, inference
 prompts, T2 chunk plans and aggregation trees as sequential and the persistent
 pool. Scheduling fixes tasks to worker lanes and divides execution into explicit
-fork/join regions. FIFO is supported; critical-path selection currently requires
-`masterWorker` and is rejected during preflight for `forkJoin`.
+fork/join regions. Both FIFO and criticalPath are supported. Priority uses the
+same frozen costs and forecasts as the pool, within fixed placement constraints.
 
 ## Run it
 
@@ -16,7 +16,16 @@ go run ./cmd/ai-workflows -executor forkJoin -topology T1 -workers 4 -inference-
 go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2
 ```
 
-`-policy fifo` is optional because it is the default. Worker count `p` bounds
+`-policy fifo` is optional because it is the default. For critical-path selection:
+
+```sh
+go run ./cmd/ai-workflows -executor forkJoin -topology T1 -workers 4 -inference-limit 2 -policy criticalPath -cost-profile ../data/costs/development.json
+go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-limit 2 -policy criticalPath -cost-profile ../data/costs/development.json
+```
+
+The supplied development costs are illustrative and unmeasured. See the
+[shared policy guide](critical-path.md) for strict profile validation and forecasts.
+A missing/invalid profile fails preflight; FIFO rejects an unused cost profile. Worker count `p` bounds
 simultaneously active task goroutines. The application inference limit `c` bounds
 dispatched inference tasks until the coordinator receives their completions.
 These settings remain distinct from Ollama's server-side parallelism `q`. This
@@ -30,10 +39,12 @@ executor does not modify Ollama settings, create models, or infer GPU utilizatio
 2. [RunConfigured](../../engine/internal/analysis/run.go) begins workflow timing,
    canonicalizes document order, configures report/topic milestones, and builds the
    same initial tasks used by the other executors. It constructs a fixed plan with
-   [fixedForkPlan](../../engine/internal/analysis/forkjoin.go).
-3. [ExecuteForkJoin](../../engine/internal/workflow/forkjoin.go) validates the graph
+   [fixedForkPlan](../../engine/internal/analysis/forkjoin.go). The same `ReadyPolicy`
+   and `priorityForecast` configuration is passed to either concurrent executor.
+3. [ExecuteForkJoinWithPolicy](../../engine/internal/workflow/forkjoin.go) validates the graph
    using `Order` and validates every initial placement before starting workers.
-   It registers task observations and executes each region in order.
+   It registers task observations, computes initial ranks for criticalPath, and
+   executes each region in order. `ExecuteForkJoin` remains a FIFO wrapper.
 4. On success the executor has joined all its workers. The domain records `Joined`,
    collects typed outputs into the same `Result`, and finishes timing. Existing
    run-record/artifact writers persist the result and observations.
@@ -101,7 +112,7 @@ There is no work stealing or task migration. An idle lane cannot execute another
 lane's work, even when that work is ready. This fixed placement is the main
 experimental distinction from globally load-balanced master-worker dispatch.
 
-## FIFO, dependencies and admission
+## Policy scope, dependencies and admission
 
 The coordinator owns one ready list for the current region. It scans task
 definition order to discover dependency readiness and appends each eligible task
@@ -109,10 +120,13 @@ once. Newly ready tasks go behind entries already queued. Expansion batches are
 inserted immediately after their producer in definition order, exactly as in the
 other executors.
 
-Selection calls the same [selectReady](../../engine/internal/workflow/worker.go)
-helper as the pool, with FIFO policy and an executor-specific admissibility test:
+Selection uses the shared `readyPolicy.choose` and
+[selectReady](../../engine/internal/workflow/worker.go) helpers with an
+executor-specific admissibility test:
 the fixed lane must be idle, and inference tasks also require available application
-inference capacity. The first admissible queued task is selected. Tasks on busy
+inference capacity. FIFO selects the first admissible queued task. CriticalPath
+selects the greatest upward rank among those same admissible entries, preserving
+FIFO insertion order for equal ranks. Tasks on busy
 lanes or waiting for inference capacity stay queued; CPU/coordination work on
 other permitted idle lanes can advance. This is admissible FIFO, not strict
 head-of-line blocking. On one lane, blocked inference can also be bypassed by
@@ -126,6 +140,36 @@ global results map, ready list, placement table, or execution-order slice.
 No separate classification-to-summary barrier is added: a document's summary
 (or T2 chunks) can start after its own validated classification while another
 document is still being classified, provided its lane is available.
+
+### Shared critical-path state and rank updates
+
+The reusable [ReadyPolicy and readyPolicy](../../engine/internal/workflow/priority.go)
+component owns validation, forecast invocation, `UpwardRanks` computation,
+`metrics.rank_updates` audit history, and final policy selection. Both executors
+use it; no ranking or domain forecast is copied into the fork-join implementation.
+The older `PoolPolicy` type name remains a compatibility alias for `ReadyPolicy`.
+
+Ranks are computed over the registered **logical DAG**, including nodes in later
+regions, with the same conservative future tails until membership publishes the
+complete graph. Extra fork-region barriers, fixed-lane contention and inference
+capacity are not synthetic edges in this rank graph. These are priority estimates,
+not an exact critical path or duration prediction for the constrained executor.
+
+Selection is across admissible entries throughout the current region, not just
+one lane's queue. A high-rank task in another region cannot run yet. A high-rank
+task whose assigned lane is busy stays queued; an available lane may execute
+lower-ranked work. Priority never migrates work or bypasses the inference bound.
+It is nonpreemptive: newly updated ranks affect subsequent dispatch only.
+
+After initial registration and each successful nonterminal completion, the shared
+policy recomputes ranks and records an owned snapshot before more tasks dispatch.
+This includes validated expansions and newly published classification/preparation
+information. The last document-region completion also refreshes state before the
+next region; region transitions alone add no duplicate rank update. Membership
+publication removes hypothetical tails, and the actual complete DAG is used for
+topic/report work. FIFO skips forecasts/ranking and has an empty rank history.
+A forecast/rank error stops dispatch and follows the same regional cancellation,
+drain and join path as a Run/expansion error.
 
 ## Additional barriers and T2 scope
 
@@ -194,10 +238,12 @@ count, start/end offsets, status and optional error. Task observations add nulla
 do not overlap. Future-region readiness is recorded only when that region opens,
 so its ready-to-dispatch duration excludes earlier structural barrier waiting.
 
-`config.scheduler_policy` is `fifo-static-regions-v1`.
+`config.scheduler_policy` is `fifo-static-regions-v1` for FIFO or
+`critical-path-static-regions-conservative-tails-v1` for criticalPath.
 `config.fixed.partition_rule` is
 `canonical-doc-topic-round-robin-pairs-round-robin-joins-lane1-v1`.
-The workflow configuration still records `executor=forkJoin` and `policy=fifo`.
+The workflow configuration records `executor=forkJoin` and the chosen policy;
+criticalPath also preserves frozen profile values, path and SHA-256.
 
 Successful concurrent runs now record `metrics.workers_joined_ns` and use
 `config.fixed.timing_boundary=workflow-joined-v2`. Makespan ends after executor
@@ -218,10 +264,15 @@ placement validation and lane-specific eligibility belong to the new executor.
 [Scheduler tests](../../engine/tests/internal/workflow/forkjoin_test.go) prove
 per-document pipeline progress, fixed ownership, nonoverlapping region joins,
 failure cleanup and invalid-plan/expansion rejection. Shared admission tests
-exercise CPU progress around blocked inference with the same worker/capacity
-bounds used for the pool.
+exercise CPU progress around blocked inference under both policies with the same
+worker/capacity bounds used for the pool. Shared policy tests prove asymmetric
+ordering, FIFO ties and future-tail selection for both executors. Dedicated
+[fork-join policy tests](../../engine/tests/internal/workflow/forkjoin_priority_test.go)
+prove busy-lane/future-region restrictions, rank updates after expansion, invalid
+policy rejection, and joined shutdown after a forecast error.
 [Domain parity tests](../../engine/tests/internal/analysis/forkjoin_test.go) compare
-every typed output and report against sequential T1/T2 at 1, 2, 4 and 8 workers,
+every typed output and report against sequential T1/T2 under both policies at
+1, 2, 4 and 8 workers,
 including uneven branches, multiple reduction levels, empty and singleton topics.
 [CLI tests](../../engine/tests/cmd/ai-workflows/cli_test.go) exercise both topologies
 against a fake HTTP backend and inspect manifest placements, regions and timing

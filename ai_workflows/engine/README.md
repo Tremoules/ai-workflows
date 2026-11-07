@@ -52,4 +52,6 @@ go run ./cmd/ai-workflows -executor forkJoin -topology T2 -workers 4 -inference-
 
 Both topologies work with either executor. The [persistent pool](../docs/engine/persistent-pool.md)
 supports FIFO and criticalPath; [fixed fork-join](../docs/engine/fixed-fork-join.md)
-currently supports FIFO with frozen branch lanes and explicit region joins.
+supports FIFO and criticalPath with frozen branch lanes and explicit region joins.
+For either concurrent executor, criticalPath requires `-policy criticalPath` plus
+`-cost-profile ../data/costs/development.json` (illustrative, unmeasured costs).
