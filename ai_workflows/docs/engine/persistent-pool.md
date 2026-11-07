@@ -2,8 +2,7 @@
 
 Implemented 2026-11-07. This is `-executor masterWorker`, the persistent-pool
 strategy, using the same domain task graph and task bodies as sequential execution.
-Both topologies are supported. Fixed fork-join, MapReduce, and critical-path
-scheduling remain future work.
+Both topologies are supported. Fixed fork-join and MapReduce remain future work. [Critical-path selection](critical-path.md) is implemented as an alternative pool policy.
 
 ## Run
 
@@ -159,3 +158,7 @@ every typed output/report against sequential T1/T2 for 1, 2, 4, and 8 workers.
 topologies against a fake HTTP backend, including manifest/configuration capture.
 Run `go test -race ./...`, `go vet ./...`, and the standard build from `engine/`.
 No model or GPU is required for these correctness checks.
+
+## Critical-path alternative
+
+Use -policy criticalPath with an explicit -cost-profile. [The policy guide](critical-path.md) covers ranks and future-route forecasts. Worker/admission limits, Run closures, expansion and shutdown are shared. FIFO remains the default; its queue semantics above are unchanged.

@@ -6,7 +6,7 @@ Agreed on 2026-10-20; scope revised on 2026-10-22 for the approximately six-week
 delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
 Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool is implemented with FIFO admission-aware dispatch; remaining
-executors, critical-path policy, and benchmark infrastructure are future work. See [engine.md](engine.md)
+executors, benchmark infrastructure are future work. See [engine.md](engine.md)
 for shared architecture, [sequential T1](engine/sequential-t1.md) for current
 behavior, and [design.md](design.md) for background and the relationship
 to the submitted proposal and Gustavo's feedback.
@@ -581,3 +581,7 @@ classification with typed results and membership-triggered registration. Before
 T2 parallel comparisons, use the same predefined chunk/group tasks and
 classification representation as its implemented sequential reference. The original one-call classification artifact
 format has been replaced and is not a fair timing reference for mixed T1.
+
+## Critical-path implementation status
+
+[Critical-path selection](engine/critical-path.md) is implemented for the pool on T1/T2. Frozen family estimates are mandatory; the supplied development profile is unmeasured. Conservative route/chunk continuations refine on structural/routing outputs and disappear once the full graph is registered. Rank history is recorded. Pilot calibration and controlled performance evaluation remain future work.

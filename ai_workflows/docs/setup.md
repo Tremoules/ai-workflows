@@ -302,3 +302,5 @@ separate controls. Installation references: [Go](https://go.dev/doc/install),
 ## Persistent pool
 
 From the engine directory: `go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -inference-limit 2`. Substitute T1 for direct aggregation. See the [pool guide](engine/persistent-pool.md).
+
+For critical-path selection, add -policy criticalPath and -cost-profile ../data/costs/development.json. The supplied costs are unmeasured development estimates; see the [policy guide](engine/critical-path.md).

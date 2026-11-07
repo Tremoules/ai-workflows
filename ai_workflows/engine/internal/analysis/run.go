@@ -136,7 +136,11 @@ func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config
 	var outputs inputs
 	var err error
 	if workflowConfig.Executor == "masterWorker" {
-		outputs, err = workflow.ExecutePool(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, onDispatch)
+		policy := workflow.PoolPolicy[TaskOutput]{Name: workflowConfig.Policy, Costs: workflowConfig.CostProfile.Costs}
+		if workflowConfig.Policy == "criticalPath" {
+			policy.FutureTails = priorityForecast(dataset, workflowConfig)
+		}
+		outputs, err = workflow.ExecutePoolWithPolicy(ctx, tasks, workflowConfig.Workers, workflowConfig.InferenceLimit, policy, onDispatch)
 	} else {
 		outputs, err = workflow.Execute(ctx, tasks, onDispatch)
 	}

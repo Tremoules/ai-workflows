@@ -48,7 +48,7 @@ func TestCLIRecords(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
-	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "http-failure", "invalid-classification", "local-budget"} {
+	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
 		t.Run(mode, func(t *testing.T) {
 			input := t.TempDir()
 			output := t.TempDir()
@@ -99,12 +99,15 @@ func TestCLIRecords(t *testing.T) {
 			}))
 			defer server.Close()
 			topology := "T1"
-			if mode == "T2" || mode == "pool-T2" {
+			if mode == "T2" || mode == "pool-T2" || mode == "pool-critical-T2" {
 				topology = "T2"
 			}
 			args := []string{"-executor", "sequential", "-topology", topology, "-dataset", input, "-output", output, "-ollama-url", server.URL, "-model", "fake", "-chunk-bytes", "80", "-classification-bytes", "64", "-top-terms", "7"}
 			if strings.HasPrefix(mode, "pool-") {
 				args = append(args, "-executor", "masterWorker", "-workers", "4", "-inference-limit", "2")
+			}
+			if strings.Contains(mode, "critical") {
+				args = append(args, "-policy", "criticalPath", "-cost-profile", filepath.Join(module, "..", "data", "costs", "development.json"))
 			}
 			if mode == "local-budget" {
 				args = append(args, "-context", "1024", "-max-tokens", "128")
@@ -142,6 +145,14 @@ func TestCLIRecords(t *testing.T) {
 					if task.ReadyNS == nil || task.DispatchedNS == nil || task.WorkerID == nil || *task.WorkerID < 1 || *task.WorkerID > 4 {
 						t.Fatalf("missing pool observations: %+v", task)
 					}
+				}
+			}
+			if strings.Contains(mode, "critical") {
+				if record.Config.Workflow.CostProfile.SHA256 == "" || len(record.Metrics.RankUpdates) == 0 || *record.Config.SchedulerPolicy != "critical-path-conservative-tails-v1" {
+					t.Fatal("missing critical-path audit/config")
+				}
+				if len(record.Metrics.RankUpdates[0].FutureTails) == 0 || len(record.Metrics.RankUpdates[len(record.Metrics.RankUpdates)-1].FutureTails) != 0 {
+					t.Fatal("routing forecasts did not transition to actual graph")
 				}
 			}
 			if success {

@@ -14,6 +14,11 @@ import (
 // Channel handshakes, rather than timing assertions, prove that all four worker
 // slots can execute while capacity-blocked inference consumes no worker slot.
 func TestPoolAdmissionAndWorkerBound(t *testing.T) {
+	for _, policy := range []string{"fifo", "criticalPath"} {
+		t.Run(policy, func(t *testing.T) { testPoolAdmission(t, policy) })
+	}
+}
+func testPoolAdmission(t *testing.T, policy string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	release := make(chan struct{})
@@ -49,15 +54,18 @@ func TestPoolAdmissionAndWorkerBound(t *testing.T) {
 			}
 		}
 	}
-	tasks := []workflow.Task[string]{{ID: "i1", Resource: workflow.Inference, Run: work("i1", true)}, {ID: "i2", Resource: workflow.Inference, Run: work("i2", true)}}
+	tasks := []workflow.Task[string]{{ID: "classify:i1", Resource: workflow.Inference, Run: work("i1", true)}, {ID: "classify:i2", Resource: workflow.Inference, Run: work("i2", true)}}
 	for _, id := range []string{"c1", "c2", "c3"} {
-		tasks = append(tasks, workflow.Task[string]{ID: id, Resource: workflow.CPU, Run: work(id, false)})
+		tasks = append(tasks, workflow.Task[string]{ID: "prepare:" + id, Resource: workflow.CPU, Run: work(id, false)})
 	}
 	r := metrics.New(nil)
 	r.Begin()
 	ctx = metrics.WithRecorder(ctx, r)
 	finished := make(chan error, 1)
-	go func() { _, err := workflow.ExecutePool(ctx, tasks, 4, 1, nil); finished <- err }()
+	go func() {
+		_, err := workflow.ExecutePoolWithPolicy(ctx, tasks, 4, 1, workflow.PoolPolicy[string]{Name: policy, Costs: estimates()}, nil)
+		finished <- err
+	}()
 	seen := map[string]bool{}
 	for len(seen) < 4 {
 		select {

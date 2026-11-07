@@ -18,7 +18,7 @@ Persistent worker pool supports both topologies; fixed fork-join and MapReduce r
 | --- | --- | --- |
 | Sequential T1 | Implemented mixed CPU/inference reference | [Sequential T1 walkthrough](engine/sequential-t1.md) |
 | Sequential T2 | Implemented nested hierarchy with shared CPU analysis | [Sequential T2 walkthrough](engine/sequential-t2.md) |
-| Persistent worker pool, T1/T2 | Implemented, admissible FIFO | [Pool walkthrough](engine/persistent-pool.md) |
+| Persistent worker pool, T1/T2 | Implemented, FIFO / critical path | [Pool walkthrough](engine/persistent-pool.md) |
 | Fixed fork-join, T1/T2 | Planned | Guides will accompany implementation |
 | MapReduce, T1/T2 | Planned | Guides will accompany implementation |
 
@@ -165,3 +165,7 @@ Related documents: [mixed workload](mixed-workload.md), [topology diagrams](topo
 [CPU algorithm specification](../engine/internal/lexical/README.md), and
 [experimental strategy](strategy.md). These separate application behavior from
 experimental plans and future capabilities.
+
+## Ready-task policies
+
+The pool supports FIFO and [critical-path selection](engine/critical-path.md). Critical path requires frozen positive family estimates, uses conservative continuations for unresolved routing, and records rank changes; it never changes readiness dependencies.

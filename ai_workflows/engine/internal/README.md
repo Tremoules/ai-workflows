@@ -92,3 +92,7 @@ They exercise invalid/dynamic graphs, cancellation, domain routing, declared-inp
 isolation, lexical formulas, unique pair coverage, bounded reduction, and reports.
 No tests download or invoke a model. CPU/inference tasks can overlap in the persistent pool; the sequential executor
 continues to run one task at a time. See the pool guide for admission and shutdown.
+
+## Critical-path selection
+
+analysis/priority.go owns cost-profile preflight and domain future-tail forecasts; workflow/priority.go owns reusable upward ranks. The existing pool executes either FIFO or criticalPath without copying task implementations. See the [policy guide](../../docs/engine/critical-path.md).

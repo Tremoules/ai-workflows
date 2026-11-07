@@ -73,6 +73,7 @@ type Aggregate struct {
 // Snapshot is an owned, serializable view. Task wall times can overlap in future
 // executors: their sums must never be interpreted as makespan or CPU utilization.
 type Snapshot struct {
+	RankUpdates        []RankUpdate         `json:"rank_updates"`
 	WorkflowMakespanNS *int64               `json:"workflow_makespan_ns"`
 	TimeToFailureNS    *int64               `json:"time_to_failure_ns"`
 	MilestonesNS       map[string]*int64    `json:"milestones_ns"`
@@ -97,6 +98,7 @@ type Snapshot struct {
 // concurrently; this does not give them access to the coordinator's result map.
 // A supplied clock makes boundary tests deterministic; nil uses time.Now.
 type Recorder struct {
+	rankUpdates       []RankUpdate
 	mu                sync.Mutex
 	now               func() time.Time
 	origin            time.Time
@@ -410,6 +412,10 @@ func (r *Recorder) Snapshot() Snapshot {
 	s := Snapshot{WorkflowMakespanNS: r.makespan, TimeToFailureNS: r.failure, WorkflowCanceled: r.canceled, MilestonesNS: map[string]*int64{},
 		ByResource: map[string]int{}, ByFamily: map[string]int{}, RunNSByResource: map[string]int64{}, BackendTotals: map[string]Aggregate{},
 		Tasks: append([]Task{}, r.tasks...), Requests: append([]Request{}, r.requests...), Registered: len(r.tasks)}
+	s.RankUpdates = []RankUpdate{}
+	for _, update := range r.rankUpdates {
+		s.RankUpdates = append(s.RankUpdates, RankUpdate{AtNS: update.AtNS, Ranks: copyRanks(update.Ranks), FutureTails: copyRanks(update.FutureTails)})
+	}
 	var firstFailure *int64
 	for i := range s.Tasks {
 		t := &s.Tasks[i]
@@ -503,6 +509,29 @@ func (r *Recorder) Snapshot() Snapshot {
 		s.BackendTotals[name] = a
 	}
 	return s
+}
+
+// RankUpdate audits coordinator recomputation, including hypothetical future tails.
+type RankUpdate struct {
+	AtNS        int64            `json:"at_ns"`
+	Ranks       map[string]int64 `json:"ranks_ns"`
+	FutureTails map[string]int64 `json:"future_tails_ns"`
+}
+
+func copyRanks(source map[string]int64) map[string]int64 {
+	out := map[string]int64{}
+	for id, value := range source {
+		out[id] = value
+	}
+	return out
+}
+func (r *Recorder) Priorities(ranks, tails map[string]int64) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rankUpdates = append(r.rankUpdates, RankUpdate{AtNS: r.offset(), Ranks: copyRanks(ranks), FutureTails: copyRanks(tails)})
 }
 
 func copyPointer[T any](value *T) *T {

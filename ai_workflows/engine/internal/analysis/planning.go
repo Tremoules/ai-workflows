@@ -14,22 +14,37 @@ const ChunkingVersion = "utf8-byte-chunks-v1"
 // WorkflowConfig selects the executor independently of the topology. T2 limits are
 // workload parameters and must be identical across its future executor comparisons.
 type WorkflowConfig struct {
-	Workers             int    `json:"workers"`
-	InferenceLimit      int    `json:"inference_limit"`
-	Executor            string `json:"executor"`
-	Topology            string `json:"topology"`
-	ChunkBytes          int    `json:"chunk_bytes"`
-	ClassificationBytes int    `json:"classification_bytes"`
-	GroupSize           int    `json:"group_size"`
+	Policy              string      `json:"policy"`
+	CostProfile         CostProfile `json:"cost_profile"`
+	Workers             int         `json:"workers"`
+	InferenceLimit      int         `json:"inference_limit"`
+	Executor            string      `json:"executor"`
+	Topology            string      `json:"topology"`
+	ChunkBytes          int         `json:"chunk_bytes"`
+	ClassificationBytes int         `json:"classification_bytes"`
+	GroupSize           int         `json:"group_size"`
 }
 
 // DefaultWorkflowConfig preserves T1 as the default; byte/group settings apply to T2.
 func DefaultWorkflowConfig() WorkflowConfig {
-	return WorkflowConfig{Workers: 1, InferenceLimit: 1, Executor: "sequential", Topology: "T1", ChunkBytes: 1800, ClassificationBytes: 2400, GroupSize: 2}
+	return WorkflowConfig{Policy: "fifo", Workers: 1, InferenceLimit: 1, Executor: "sequential", Topology: "T1", ChunkBytes: 1800, ClassificationBytes: 2400, GroupSize: 2}
 }
 
 // Validate rejects impossible chunking, nonshrinking reductions, and unknown DAGs.
 func (c WorkflowConfig) Validate() error {
+	if c.Policy != "fifo" && c.Policy != "criticalPath" {
+		return fmt.Errorf("policy must be fifo or criticalPath")
+	}
+	if c.Policy == "criticalPath" {
+		if c.Executor != "masterWorker" {
+			return fmt.Errorf("criticalPath requires masterWorker")
+		}
+		if err := c.CostProfile.Validate(); err != nil {
+			return err
+		}
+	} else if c.CostProfile != (CostProfile{}) {
+		return fmt.Errorf("cost profile requires criticalPath policy")
+	}
 	// Reserve the agreed CLI names without silently running another executor.
 	switch c.Executor {
 	case "sequential", "masterWorker":

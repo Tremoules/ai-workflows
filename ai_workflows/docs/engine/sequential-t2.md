@@ -39,7 +39,7 @@ field; chunk plans and intermediate summaries are also preserved in task outputs
 ## Preparation and source coverage
 
 T2's CPU preparation task computes the same full-source lexical features as T1,
-then calls [planDocument](../../engine/internal/analysis/planning.go#L95). The plan stores chunking version, every chunk's 1-based index,
+then calls [planDocument](../../engine/internal/analysis/planning.go#L110). The plan stores chunking version, every chunk's 1-based index,
 exact byte range, source text, and the classification representation/provenance.
 Preparation happens inside the scheduled CPU task, not eagerly during loading.
 
@@ -55,7 +55,7 @@ The final document root transitively depends on all its chunks.
 
 ## Bounded per-document classification
 
-[classificationSource](../../engine/internal/analysis/planning.go#L126) uses the full prepared document if it fits `classification-bytes`.
+[classificationSource](../../engine/internal/analysis/planning.go#L141) uses the full prepared document if it fits `classification-bytes`.
 Otherwise it selects UTF-8-safe head, middle, and tail windows, joins them with
 explicit `[...]` omission markers, and records method `head-middle-tail-v1`,
 original byte count, and selected ranges. The complete representation including

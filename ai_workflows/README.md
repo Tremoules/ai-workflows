@@ -119,6 +119,8 @@ prints configuration and a compact elapsed/task/request summary.
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-executor` | `sequential` | `sequential`, `masterWorker`, `forkJoin`, or `mapReducer`; sequential and masterWorker are implemented |
+| `-policy` | `fifo` | Pool ready-task selection: fifo or criticalPath |
+| `-cost-profile` | empty | Frozen cost JSON, required only for criticalPath |
 | `-workers` | `1` | Worker goroutines; sequential requires 1 |
 | `-inference-limit` | `1` | Concurrent admitted inference tasks, independent of server q |
 | `-topology` | `T1` | Workload: `T1` or `T2`, independent of executor |
@@ -146,7 +148,7 @@ Thresholds must satisfy `0 <= overlap <= duplicate <= 1`; counts/caps must be
 positive. They are development defaults, not calibrated claims about duplicates.
 Lexical analysis reports candidates and does not remove or reassign documents.
 T2 limits must be valid even when T1 is selected; they do not alter T1 work.
-Worker and application inference limits are configurable for masterWorker. Policy is currently fixed to admissible FIFO; no server-parallelism or benchmark campaign flag exists.
+Worker and application inference limits are configurable for masterWorker. Policy is selected with -policy fifo or -policy criticalPath; no server-parallelism or benchmark campaign flag exists.
 
 Relative paths use the process working directory. Source text remains case- and
 punctuation-preserving for the model; lexical filtering is separate. Generation
@@ -230,3 +232,14 @@ Tests use fake inference and local HTTP servers, not a GPU or downloaded model.
 They cover graph expansion/validation, input isolation, cancellation, classification,
 CPU formulas, pair coverage/top-K reductions, zero vectors, report joins, and saved
 artifact round trips. Permit loopback networking for HTTP transport tests.
+
+## Critical-path pool policy
+
+```sh
+go run ./cmd/ai-workflows -executor masterWorker -topology T2 -workers 4 -inference-limit 2 -policy criticalPath -cost-profile ../data/costs/development.json
+```
+
+Run from the engine directory; substitute T1 as needed. The [policy guide](docs/engine/critical-path.md)
+describes upward ranks, frozen costs, unresolved routing forecasts, and rank history.
+The supplied profile is illustrative/unmeasured. Use frozen pilot estimates before
+performance evaluation. FIFO remains default; missing estimates fail preflight.

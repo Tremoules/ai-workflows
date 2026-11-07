@@ -25,7 +25,7 @@ configuration, loads the dataset, attaches Ctrl+C cancellation, runs mixed T1, a
 saves a successful result. The [README](../../README.md#configuration) lists defaults.
 The client does not download models, alter server parallelism, or warm up a model.
 `sequential` is the default executor and T1 is the default topology; use `-topology T1` explicitly or `-topology T2` for the other
-reference. The pool uses -workers and -inference-limit; sequential requires both to be 1. Critical-path policy selection is not implemented.
+reference. The pool uses -workers and -inference-limit; sequential requires both to be 1. Critical-path selection is available for the pool; see [policy guide](critical-path.md).
 
 [Load](../../engine/internal/analysis/dataset.go#L77) reads `topics.json` and direct UTF-8 `.txt` children of `documents/`.
 Unknown JSON fields, trailing values, empty datasets/fields, duplicate IDs, and
@@ -51,7 +51,7 @@ to callers. The CLI saves complete domain results only on success and retains a
 
 ## Initial graph
 
-[buildInitialTasks](../../engine/internal/analysis/run.go#L163) registers these task families:
+[buildInitialTasks](../../engine/internal/analysis/run.go#L167) registers these task families:
 
 | ID | Resource | Dependencies |
 | --- | --- | --- |
@@ -162,9 +162,9 @@ TF-IDF fixtures, sparse/zero-vector cases, unique pair coverage, top-K merging,
 canonical ordering, report joins, and typed artifact round trips.
 
 This guide covers T1: its source inputs are not chunked. T2 is available separately.
-Shared limits include English lexical rules, no
-worker/inference semaphore, no critical-path estimates or concurrent FIFO, no
-synthetic benchmark runner, no warm-ups or controlled measurement campaign, no tokenizer-specific input
+The sequential executor does not use workers or ready-queue policies; the pool
+supports FIFO/criticalPath and inference admission separately. Common limits
+include English lexical rules and no synthetic benchmark runner, no warm-ups or controlled measurement campaign, no tokenizer-specific input
 budgeting, and O(D squared) materialized pair-batch planning. Live model quality
 still needs inspection. The [strategy](../strategy.md) and [mixed-workload contract](../mixed-workload.md)
 distinguish implemented T1/T2 behavior from planned experiments.

@@ -38,6 +38,8 @@ func run() error {
 	timeout := flag.Duration("timeout", 5*time.Minute, "Timeout per model request, for example 5m")
 	lexicalDefaults := lexical.DefaultConfig()
 	workflowDefaults := analysis.DefaultWorkflowConfig()
+	policyName := flag.String("policy", workflowDefaults.Policy, "Pool ready policy: fifo or criticalPath")
+	costPath := flag.String("cost-profile", "", "Frozen JSON family estimates required for criticalPath")
 	executor := flag.String("executor", workflowDefaults.Executor, "Executor: sequential, masterWorker, forkJoin, or mapReducer (sequential and masterWorker are implemented)")
 	workers := flag.Int("workers", workflowDefaults.Workers, "Persistent pool worker goroutines (sequential requires 1)")
 	inferenceLimit := flag.Int("inference-limit", workflowDefaults.InferenceLimit, "Maximum concurrently admitted inference tasks (separate from Ollama server parallelism)")
@@ -61,7 +63,14 @@ func run() error {
 	if err := lexicalConfig.Validate(); err != nil {
 		return err
 	}
-	workflowConfig := analysis.WorkflowConfig{Workers: *workers, InferenceLimit: *inferenceLimit, Executor: *executor, Topology: strings.ToUpper(strings.TrimSpace(*topology)), ChunkBytes: *chunkBytes, ClassificationBytes: *classificationBytes, GroupSize: *groupSize}
+	workflowConfig := analysis.WorkflowConfig{Policy: *policyName, Workers: *workers, InferenceLimit: *inferenceLimit, Executor: *executor, Topology: strings.ToUpper(strings.TrimSpace(*topology)), ChunkBytes: *chunkBytes, ClassificationBytes: *classificationBytes, GroupSize: *groupSize}
+	if *costPath != "" {
+		profile, err := analysis.LoadCostProfile(*costPath)
+		if err != nil {
+			return err
+		}
+		workflowConfig.CostProfile = profile
+	}
 	if err := workflowConfig.Validate(); err != nil {
 		return err
 	}
@@ -92,6 +101,7 @@ func run() error {
 	}
 	fmt.Printf("Mixed %s workflow, executor %s: %d documents, %d topics, model %s\n", workflowConfig.Topology, workflowConfig.Executor, len(dataset.Documents), len(dataset.Topics), *modelName)
 	fmt.Printf("Execution: workers=%d inference-limit=%d\n", config.Workflow.Workers, config.Workflow.InferenceLimit)
+	fmt.Printf("Policy: %s; cost profile: %s\n", config.Workflow.Policy, config.Workflow.CostProfile.Name)
 	fmt.Printf("Inference: context=%d max-tokens=%d timeout=%s temperature=0 residency=uncontrolled\n", config.Inference.Context, config.Inference.MaxTokens, config.Inference.Timeout)
 	fmt.Printf("T2 parameters (applicable=%t): chunk-bytes=%d classification-bytes=%d group-size=%d\n", config.T2ParametersApplicable, config.Workflow.ChunkBytes, config.Workflow.ClassificationBytes, config.Workflow.GroupSize)
 	fmt.Printf("CPU: top-terms=%d overlap=%.3f duplicate=%.3f pair-batch=%d max-pairs=%d\n", config.Lexical.TopTerms, config.Lexical.OverlapThreshold, config.Lexical.DuplicateThreshold, config.Lexical.PairBatchSize, config.Lexical.MaxReportedPairs)

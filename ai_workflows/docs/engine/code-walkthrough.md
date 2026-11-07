@@ -169,7 +169,7 @@ The order in `run` is deliberate:
 
 The lexical validator ([Config.Validate](../../engine/internal/lexical/pairs.go#L26)) requires positive term/batch/
 report limits and finite, ordered thresholds `0 <= overlap <= duplicate <= 1`.
-The workflow validator ([WorkflowConfig.Validate](../../engine/internal/analysis/planning.go#L32)) accepts sequential or masterWorker, `T1`/`T2`, chunk caps of at least four bytes, classification
+The workflow validator ([WorkflowConfig.Validate](../../engine/internal/analysis/planning.go#L34)) accepts sequential or masterWorker, `T1`/`T2`, chunk caps of at least four bytes, classification
 caps of at least 64 bytes, and group size at least two. The group restriction
 ensures a reduction tree shrinks. T2 values are still validated for T1, although
 they do not alter T1's task construction.
@@ -282,7 +282,7 @@ from setup. Metadata absence is recorded without stopping otherwise valid work.
 
 `metrics.New(nil)` creates a fresh recorder with `time.Now` as its clock.
 An initial empty snapshot, resolved settings, identity, inputs, and metadata go
-to [Create](../../engine/internal/runrecord/record.go#L152). It creates the output parent if necessary, reserves a
+to [Create](../../engine/internal/runrecord/record.go#L155). It creates the output parent if necessary, reserves a
 unique `run-*` directory, assigns schema version 1 and the run ID, sets purpose
 `development`, and writes a manifest with workflow `running`, persistence
 `pending`, quality `not_evaluated`, and `run.json` as its only artifact path.
@@ -481,7 +481,7 @@ errors and handled context cancellation, not arbitrary panics or process death.
 
 ## 5. Sequential T1: direct document and topic aggregation
 
-Use `-executor sequential -topology T1`. Main builders are [buildInitialTasks](../../engine/internal/analysis/run.go#L163),
+Use `-executor sequential -topology T1`. Main builders are [buildInitialTasks](../../engine/internal/analysis/run.go#L167),
 [buildSourceAnalysisTasks](../../engine/internal/analysis/cpu.go#L15), [classificationTask](../../engine/internal/analysis/inference.go#L40), and
 [buildTopicTasks](../../engine/internal/analysis/topic.go#L13). The CPU branch in the next section is shared with T2.
 
@@ -758,7 +758,7 @@ layers for every externally constructed `Vector` or `Corpus` value.
 Use `-executor sequential -topology T2`. It still uses [Execute](../../engine/internal/workflow/sequential.go#L126),
 the same CPU builder, classification validator, model adapter, report assembler,
 metrics, and run writer. Changed construction is in [planning.go](../../engine/internal/analysis/planning.go), [hierarchy.go](../../engine/internal/analysis/hierarchy.go),
-the T2 branch of [buildInitialTasks](../../engine/internal/analysis/run.go#L163), and [buildTopicTasks](../../engine/internal/analysis/topic.go#L13).
+the T2 branch of [buildInitialTasks](../../engine/internal/analysis/run.go#L167), and [buildTopicTasks](../../engine/internal/analysis/topic.go#L13).
 
 ### 7.1 Initial graph: preparation and classification, without summary roots yet
 
@@ -767,7 +767,7 @@ It does **not** initially include `summarize:d` because chunk counts and their
 document reduction structure are produced by scheduled preparation. The same CPU
 tasks and membership gate are initially defined as for T1.
 
-The preparation `Run` calls lexical preparation and then [planDocument](../../engine/internal/analysis/planning.go#L95),
+The preparation `Run` calls lexical preparation and then [planDocument](../../engine/internal/analysis/planning.go#L110),
 returning `Prepared` plus a `DocumentPlan`. Before publishing that result, the
 preparation's `Expand` callback calls [buildDocumentTasks](../../engine/internal/analysis/hierarchy.go#L83) to register chunk and document
 aggregation tasks as one validated batch. Planning is CPU task work; constructing
@@ -800,7 +800,7 @@ classification labels, or completion order.
 
 ### 7.3 Construct bounded classification text with provenance
 
-[classificationSource](../../engine/internal/analysis/planning.go#L126) uses method `full` if the prepared text fits
+[classificationSource](../../engine/internal/analysis/planning.go#L141) uses method `full` if the prepared text fits
 `ClassificationBytes`. Otherwise it uses `head-middle-tail-v1`:
 
 ```text
@@ -812,7 +812,7 @@ tail budget = available - head budget - middle budget
 ```
 
 The head window starts at zero; the middle starts around the source midpoint;
-the tail starts near source end. [sourceWindow](../../engine/internal/analysis/planning.go#L150) advances a start to a
+the tail starts near source end. [sourceWindow](../../engine/internal/analysis/planning.go#L165) advances a start to a
 rune boundary and retreats/clamps the end without exceeding its budget. Windows
 are joined with the two omission markers. The stored method, original prepared
 byte count, selected byte ranges, and representation text allow inspection of
@@ -1110,16 +1110,16 @@ admission, write run files, or infer domain task IDs.
 
 ### 9.1 Recorder state and context propagation
 
-[Recorder](../../engine/internal/metrics/recorder.go#L99) contains a mutex, clock, origin, started/finished flags,
+[Recorder](../../engine/internal/metrics/recorder.go#L100) contains a mutex, clock, origin, started/finished flags,
 registered task slice/index map, request slice/ID counter, terminal task ID,
 named milestone ID lists, final success/failure durations, and cancellation state.
-[New](../../engine/internal/metrics/recorder.go#L117) selects `time.Now` unless given an injectable clock. Clock reads
+[New](../../engine/internal/metrics/recorder.go#L119) selects `time.Now` unless given an injectable clock. Clock reads
 from collector operations are serialized, supporting deterministic tests and
 future concurrent observations. One recorder belongs to one run, not a reusable
 multi-run global singleton.
 
-Private context-key types prevent accidental key collisions. [WithRecorder](../../engine/internal/metrics/recorder.go#L125)
-attaches the collector; [FromContext](../../engine/internal/metrics/recorder.go#L131) retrieves it or nil.
+Private context-key types prevent accidental key collisions. [WithRecorder](../../engine/internal/metrics/recorder.go#L127)
+attaches the collector; [FromContext](../../engine/internal/metrics/recorder.go#L133) retrieves it or nil.
 `StartTask` adds the task ID to the context used by `Run`; the model client inherits
 that context to correlate every generation call. Replacing it with a fresh
 background context inside a future worker would lose cancellation/correlation.
@@ -1150,7 +1150,7 @@ origin-relative elapsed value and `number` creates an optional numeric pointer.
 
 ### 9.3 Request observation lifecycle
 
-[RequestObservation](../../engine/internal/metrics/recorder.go#L341) is local to one client call:
+[RequestObservation](../../engine/internal/metrics/recorder.go#L343) is local to one client call:
 
 1. `BeginRequest` allocates a monotonically increasing request ID, captures current
    task ID, request start, and prompt hash.
@@ -1171,7 +1171,7 @@ and are outside makespan; they are not counted as inference attempts.
 
 ### 9.4 Snapshot and aggregate semantics
 
-[Recorder.Snapshot](../../engine/internal/metrics/recorder.go#L407) locks the collector, copies task/request slices,
+[Recorder.Snapshot](../../engine/internal/metrics/recorder.go#L409) locks the collector, copies task/request slices,
 dependency slices, optional values, and usage fields, then computes:
 
 - Registered/completed/failed/canceled task counts and the current failed-task ID.
@@ -1183,7 +1183,7 @@ dependency slices, optional values, and usage fields, then computes:
 - Per-backend-field observed sums and coverage counts.
 
 Requests are sorted by allocated ID in the snapshot even if future concurrent
-calls finish in another order. [copyPointer](../../engine/internal/metrics/recorder.go#L508) and [copyUsage](../../engine/internal/metrics/recorder.go#L516)
+calls finish in another order. [copyPointer](../../engine/internal/metrics/recorder.go#L537) and [copyUsage](../../engine/internal/metrics/recorder.go#L545)
 ensure snapshots cannot mutate recorder state and published usage does not alias
 the client's decoded mutable values. Domain `TaskOutput` payloads follow a
 different convention: they are immutable by contract, not deeply cloned here.
@@ -1259,7 +1259,7 @@ semantic equivalence, or model quality. No sources are automatically removed.
 ### 10.3 Snapshot once and finalize the run
 
 Back in main, the CLI obtains the completed recorder snapshot and calls
-[Writer.Finalize](../../engine/internal/runrecord/record.go#L180) with the partial/complete result, workflow error,
+[Writer.Finalize](../../engine/internal/runrecord/record.go#L183) with the partial/complete result, workflow error,
 and measured setup duration. The writer is coordinator-owned and finalizable
 once; it is not a concurrent worker API.
 
@@ -1305,7 +1305,7 @@ server value; neither is inferred from the client machine's environment.
 
 ### 10.5 Write manifest and domain artifacts
 
-[Writer.write](../../engine/internal/runrecord/record.go#L242) JSON-encodes the manifest with indentation, creates a
+[Writer.write](../../engine/internal/runrecord/record.go#L245) JSON-encodes the manifest with indentation, creates a
 temporary sibling `.run-*.tmp`, writes a trailing newline, syncs/closes the file,
 then renames it to `run.json`. Deferred cleanup removes the temporary path if
 still present. If replacement fails, the earlier running record can remain.
@@ -1401,9 +1401,9 @@ attributing timing differences to scheduling.
   correctness and payload immutability are internal contracts.
 - Word counts and semantic faithfulness are not enforced. Lexical overlap is not
   semantic similarity or a verified duplicate detector.
-- Pool/admission is implemented; fork-join, MapReduce, server parallelism
-  control, CPU/GPU utilization profiler, controlled warm-state benchmark harness,
-  experiment-purpose flags, or comparison-statistics exporter exists yet.
+- Pool/admission and critical-path selection are implemented. Fixed fork-join,
+  MapReduce, server parallelism control, CPU/GPU utilization profiling, controlled
+  campaigns, experiment-purpose flags, and comparison export remain future work.
 
 These limits describe the reference implementation; this documentation does not
 change its algorithms or silently introduce performance optimizations.
@@ -1643,15 +1643,24 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | --- | --- | --- |
 | `ChunkingVersion` | const | [line 12](../../engine/internal/analysis/planning.go#L12) |
 | `WorkflowConfig` | type | [line 16](../../engine/internal/analysis/planning.go#L16) |
-| `DefaultWorkflowConfig` | function | [line 27](../../engine/internal/analysis/planning.go#L27) |
-| `WorkflowConfig.Validate` | method | [line 32](../../engine/internal/analysis/planning.go#L32) |
-| `TextRange` | type | [line 63](../../engine/internal/analysis/planning.go#L63) |
-| `Chunk` | type | [line 69](../../engine/internal/analysis/planning.go#L69) |
-| `ClassificationSource` | type | [line 77](../../engine/internal/analysis/planning.go#L77) |
-| `DocumentPlan` | type | [line 86](../../engine/internal/analysis/planning.go#L86) |
-| `planDocument` | function | [line 95](../../engine/internal/analysis/planning.go#L95) |
-| `classificationSource` | function | [line 126](../../engine/internal/analysis/planning.go#L126) |
-| `sourceWindow` | function | [line 150](../../engine/internal/analysis/planning.go#L150) |
+| `DefaultWorkflowConfig` | function | [line 29](../../engine/internal/analysis/planning.go#L29) |
+| `WorkflowConfig.Validate` | method | [line 34](../../engine/internal/analysis/planning.go#L34) |
+| `TextRange` | type | [line 78](../../engine/internal/analysis/planning.go#L78) |
+| `Chunk` | type | [line 84](../../engine/internal/analysis/planning.go#L84) |
+| `ClassificationSource` | type | [line 92](../../engine/internal/analysis/planning.go#L92) |
+| `DocumentPlan` | type | [line 101](../../engine/internal/analysis/planning.go#L101) |
+| `planDocument` | function | [line 110](../../engine/internal/analysis/planning.go#L110) |
+| `classificationSource` | function | [line 141](../../engine/internal/analysis/planning.go#L141) |
+| `sourceWindow` | function | [line 165](../../engine/internal/analysis/planning.go#L165) |
+
+### internal/analysis/priority.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `CostProfile` | type | [line 13](../../engine/internal/analysis/priority.go#L13) |
+| `LoadCostProfile` | function | [line 22](../../engine/internal/analysis/priority.go#L22) |
+| `CostProfile.Validate` | method | [line 43](../../engine/internal/analysis/priority.go#L43) |
+| `priorityForecast` | function | [line 52](../../engine/internal/analysis/priority.go#L52) |
 
 ### internal/analysis/report.go
 
@@ -1677,7 +1686,7 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | `Run` | function | [line 89](../../engine/internal/analysis/run.go#L89) |
 | `RunWithConfig` | function | [line 94](../../engine/internal/analysis/run.go#L94) |
 | `RunConfigured` | function | [line 101](../../engine/internal/analysis/run.go#L101) |
-| `buildInitialTasks` | function | [line 163](../../engine/internal/analysis/run.go#L163) |
+| `buildInitialTasks` | function | [line 167](../../engine/internal/analysis/run.go#L167) |
 
 ### internal/analysis/save.go
 
@@ -1738,32 +1747,35 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | `Request` | type | [line 50](../../engine/internal/metrics/recorder.go#L50) |
 | `Aggregate` | type | [line 67](../../engine/internal/metrics/recorder.go#L67) |
 | `Snapshot` | type | [line 75](../../engine/internal/metrics/recorder.go#L75) |
-| `Recorder` | type | [line 99](../../engine/internal/metrics/recorder.go#L99) |
-| `New` | function | [line 117](../../engine/internal/metrics/recorder.go#L117) |
-| `WithRecorder` | function | [line 125](../../engine/internal/metrics/recorder.go#L125) |
-| `FromContext` | function | [line 131](../../engine/internal/metrics/recorder.go#L131) |
-| `Recorder.Begin` | method | [line 137](../../engine/internal/metrics/recorder.go#L137) |
-| `Recorder.Configure` | method | [line 152](../../engine/internal/metrics/recorder.go#L152) |
-| `Recorder.offset` | method | [line 165](../../engine/internal/metrics/recorder.go#L165) |
-| `number` | function | [line 166](../../engine/internal/metrics/recorder.go#L166) |
-| `Recorder.Register` | method | [line 169](../../engine/internal/metrics/recorder.go#L169) |
-| `StartTask` | function | [line 181](../../engine/internal/metrics/recorder.go#L181) |
-| `Recorder.Ready` | method | [line 195](../../engine/internal/metrics/recorder.go#L195) |
-| `Recorder.Capacity` | method | [line 211](../../engine/internal/metrics/recorder.go#L211) |
-| `Recorder.Dispatch` | method | [line 237](../../engine/internal/metrics/recorder.go#L237) |
-| `StartWorkerTask` | function | [line 249](../../engine/internal/metrics/recorder.go#L249) |
-| `RunFinished` | function | [line 263](../../engine/internal/metrics/recorder.go#L263) |
-| `TaskFinished` | function | [line 282](../../engine/internal/metrics/recorder.go#L282) |
-| `Recorder.Finish` | method | [line 307](../../engine/internal/metrics/recorder.go#L307) |
-| `RequestObservation` | type | [line 341](../../engine/internal/metrics/recorder.go#L341) |
-| `BeginRequest` | function | [line 349](../../engine/internal/metrics/recorder.go#L349) |
-| `RequestObservation.Attempt` | method | [line 365](../../engine/internal/metrics/recorder.go#L365) |
-| `RequestObservation.Response` | method | [line 377](../../engine/internal/metrics/recorder.go#L377) |
-| `RequestObservation.Usage` | method | [line 380](../../engine/internal/metrics/recorder.go#L380) |
-| `RequestObservation.End` | method | [line 383](../../engine/internal/metrics/recorder.go#L383) |
-| `Recorder.Snapshot` | method | [line 407](../../engine/internal/metrics/recorder.go#L407) |
-| `copyPointer` | function | [line 508](../../engine/internal/metrics/recorder.go#L508) |
-| `copyUsage` | function | [line 516](../../engine/internal/metrics/recorder.go#L516) |
+| `Recorder` | type | [line 100](../../engine/internal/metrics/recorder.go#L100) |
+| `New` | function | [line 119](../../engine/internal/metrics/recorder.go#L119) |
+| `WithRecorder` | function | [line 127](../../engine/internal/metrics/recorder.go#L127) |
+| `FromContext` | function | [line 133](../../engine/internal/metrics/recorder.go#L133) |
+| `Recorder.Begin` | method | [line 139](../../engine/internal/metrics/recorder.go#L139) |
+| `Recorder.Configure` | method | [line 154](../../engine/internal/metrics/recorder.go#L154) |
+| `Recorder.offset` | method | [line 167](../../engine/internal/metrics/recorder.go#L167) |
+| `number` | function | [line 168](../../engine/internal/metrics/recorder.go#L168) |
+| `Recorder.Register` | method | [line 171](../../engine/internal/metrics/recorder.go#L171) |
+| `StartTask` | function | [line 183](../../engine/internal/metrics/recorder.go#L183) |
+| `Recorder.Ready` | method | [line 197](../../engine/internal/metrics/recorder.go#L197) |
+| `Recorder.Capacity` | method | [line 213](../../engine/internal/metrics/recorder.go#L213) |
+| `Recorder.Dispatch` | method | [line 239](../../engine/internal/metrics/recorder.go#L239) |
+| `StartWorkerTask` | function | [line 251](../../engine/internal/metrics/recorder.go#L251) |
+| `RunFinished` | function | [line 265](../../engine/internal/metrics/recorder.go#L265) |
+| `TaskFinished` | function | [line 284](../../engine/internal/metrics/recorder.go#L284) |
+| `Recorder.Finish` | method | [line 309](../../engine/internal/metrics/recorder.go#L309) |
+| `RequestObservation` | type | [line 343](../../engine/internal/metrics/recorder.go#L343) |
+| `BeginRequest` | function | [line 351](../../engine/internal/metrics/recorder.go#L351) |
+| `RequestObservation.Attempt` | method | [line 367](../../engine/internal/metrics/recorder.go#L367) |
+| `RequestObservation.Response` | method | [line 379](../../engine/internal/metrics/recorder.go#L379) |
+| `RequestObservation.Usage` | method | [line 382](../../engine/internal/metrics/recorder.go#L382) |
+| `RequestObservation.End` | method | [line 385](../../engine/internal/metrics/recorder.go#L385) |
+| `Recorder.Snapshot` | method | [line 409](../../engine/internal/metrics/recorder.go#L409) |
+| `RankUpdate` | type | [line 515](../../engine/internal/metrics/recorder.go#L515) |
+| `copyRanks` | function | [line 521](../../engine/internal/metrics/recorder.go#L521) |
+| `Recorder.Priorities` | method | [line 528](../../engine/internal/metrics/recorder.go#L528) |
+| `copyPointer` | function | [line 537](../../engine/internal/metrics/recorder.go#L537) |
+| `copyUsage` | function | [line 545](../../engine/internal/metrics/recorder.go#L545) |
 
 ### internal/ollama/client.go
 
@@ -1805,15 +1817,15 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | `Config` | type | [line 23](../../engine/internal/runrecord/record.go#L23) |
 | `FixedConfig` | type | [line 41](../../engine/internal/runrecord/record.go#L41) |
 | `Resolve` | function | [line 62](../../engine/internal/runrecord/record.go#L62) |
-| `Identity` | type | [line 93](../../engine/internal/runrecord/record.go#L93) |
-| `Outcome` | type | [line 104](../../engine/internal/runrecord/record.go#L104) |
-| `Artifacts` | type | [line 112](../../engine/internal/runrecord/record.go#L112) |
-| `Measurements` | type | [line 118](../../engine/internal/runrecord/record.go#L118) |
-| `Manifest` | type | [line 129](../../engine/internal/runrecord/record.go#L129) |
-| `Writer` | type | [line 144](../../engine/internal/runrecord/record.go#L144) |
-| `Create` | function | [line 152](../../engine/internal/runrecord/record.go#L152) |
-| `Writer.Finalize` | method | [line 180](../../engine/internal/runrecord/record.go#L180) |
-| `Writer.write` | method | [line 242](../../engine/internal/runrecord/record.go#L242) |
+| `Identity` | type | [line 96](../../engine/internal/runrecord/record.go#L96) |
+| `Outcome` | type | [line 107](../../engine/internal/runrecord/record.go#L107) |
+| `Artifacts` | type | [line 115](../../engine/internal/runrecord/record.go#L115) |
+| `Measurements` | type | [line 121](../../engine/internal/runrecord/record.go#L121) |
+| `Manifest` | type | [line 132](../../engine/internal/runrecord/record.go#L132) |
+| `Writer` | type | [line 147](../../engine/internal/runrecord/record.go#L147) |
+| `Create` | function | [line 155](../../engine/internal/runrecord/record.go#L155) |
+| `Writer.Finalize` | method | [line 183](../../engine/internal/runrecord/record.go#L183) |
+| `Writer.write` | method | [line 245](../../engine/internal/runrecord/record.go#L245) |
 
 ### internal/workflow/pool.go
 
@@ -1822,7 +1834,18 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | `poolJob` | type | [line 12](../../engine/internal/workflow/pool.go#L12) |
 | `poolCompletion` | type | [line 16](../../engine/internal/workflow/pool.go#L16) |
 | `ExecutePool` | function | [line 27](../../engine/internal/workflow/pool.go#L27) |
-| `expandTasks` | function | [line 202](../../engine/internal/workflow/pool.go#L202) |
+| `ExecutePoolWithPolicy` | function | [line 33](../../engine/internal/workflow/pool.go#L33) |
+| `expandTasks` | function | [line 244](../../engine/internal/workflow/pool.go#L244) |
+
+### internal/workflow/priority.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `Costs` | type | [line 11](../../engine/internal/workflow/priority.go#L11) |
+| `Costs.Families` | method | [line 29](../../engine/internal/workflow/priority.go#L29) |
+| `Costs.Validate` | method | [line 35](../../engine/internal/workflow/priority.go#L35) |
+| `PoolPolicy` | type | [line 46](../../engine/internal/workflow/priority.go#L46) |
+| `UpwardRanks` | function | [line 55](../../engine/internal/workflow/priority.go#L55) |
 
 ### internal/workflow/sequential.go
 
@@ -1857,7 +1880,13 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 
 | Test function | Source |
 | --- | --- |
-| `TestPoolTopologyParity` | [line 16](../../engine/tests/internal/analysis/pool_test.go#L16) |
+| `TestPoolTopologyParity` | [line 17](../../engine/tests/internal/analysis/pool_test.go#L17) |
+
+### tests/internal/analysis/priority_test.go
+
+| Test function | Source |
+| --- | --- |
+| `TestCriticalPathProfilePreflight` | [line 15](../../engine/tests/internal/analysis/priority_test.go#L15) |
 
 ### tests/internal/analysis/run_test.go
 
@@ -1927,9 +1956,16 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 | Test function | Source |
 | --- | --- |
 | `TestPoolAdmissionAndWorkerBound` | [line 16](../../engine/tests/internal/workflow/pool_test.go#L16) |
-| `TestPoolFailureJoinsWorkers` | [line 91](../../engine/tests/internal/workflow/pool_test.go#L91) |
-| `TestPoolCancellationAndExpansion` | [line 132](../../engine/tests/internal/workflow/pool_test.go#L132) |
-| `TestPoolActiveCancellation` | [line 157](../../engine/tests/internal/workflow/pool_test.go#L157) |
+| `TestPoolFailureJoinsWorkers` | [line 99](../../engine/tests/internal/workflow/pool_test.go#L99) |
+| `TestPoolCancellationAndExpansion` | [line 140](../../engine/tests/internal/workflow/pool_test.go#L140) |
+| `TestPoolActiveCancellation` | [line 165](../../engine/tests/internal/workflow/pool_test.go#L165) |
+
+### tests/internal/workflow/priority_test.go
+
+| Test function | Source |
+| --- | --- |
+| `TestCriticalPathRanksAndSelection` | [line 18](../../engine/tests/internal/workflow/priority_test.go#L18) |
+| `TestCriticalPathTiesForecastAndSnapshot` | [line 50](../../engine/tests/internal/workflow/priority_test.go#L50) |
 
 ### tests/internal/workflow/sequential_test.go
 
@@ -1946,3 +1982,7 @@ every model. Each trace includes all tasks, resources, and dependency IDs.
 ## Persistent pool integration update
 
 The [pool chapter](persistent-pool.md) documents the complete second-executor flow. RunConfigured selects the executor after constructing the same graph. Both share expandTasks, Order, Describe, all Run closures and lexical/inference algorithms. Only the coordinator publishes results or expands graphs. Ready/Dispatch/Capacity/StartWorkerTask observations separate queue and worker events. runrecord.Resolve records the supplied workers/admission and FIFO policy. The existing example traces describe sequential execution; pool dispatch order depends on readiness and completion arrival. See the updated source and test indexes above for the new implementation.
+
+## Critical-path integration update
+
+The [critical-path guide](critical-path.md) documents the additional pool policy. analysis/priority.go loads strict frozen cost profiles and forecasts unregistered continuations from plans/classification outputs. workflow/priority.go computes reverse-topological upward ranks. ExecutePoolWithPolicy shares the FIFO dispatcher/admission/shutdown machinery and selects highest rank among admissible ready tasks, retaining FIFO ties. metrics records owned rank_updates. Main accepts -policy and -cost-profile; runrecord preserves all estimates and source identity. Full graph ranks replace conservative tails after membership expansion. No live Run duration updates costs.

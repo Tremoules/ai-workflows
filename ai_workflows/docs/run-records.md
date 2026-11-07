@@ -223,3 +223,7 @@ output folders without `run.json` are preserved as legacy artifacts.
 ## Persistent-pool observations
 
 The [pool guide](engine/persistent-pool.md) defines implemented ready/dispatch/worker/capacity-wait fields, effective worker count and FIFO policy. Backend q remains separate. Capacity wait may overlap worker scarcity. Sequential fields remain null. Parallel profiling and controlled campaigns remain future work.
+
+## Critical-path audit
+
+The [critical-path guide](engine/critical-path.md) specifies workflow_config.policy/cost_profile and metrics.rank_updates. Profile values/path/SHA-256 are frozen before execution; rank maps and hypothetical tails are recorded after initial registration and subsequent nonterminal completions. FIFO history is empty. Ranking/audit overhead is included in makespan, not task Run time. Development example estimates are not pilot calibration.

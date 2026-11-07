@@ -1,0 +1,21 @@
+{
+  "name": "development-unmeasured-v1",
+  "units": "ns",
+  "costs": {
+    "prepare": 1000000,
+    "classify": 1000000000,
+    "summarize": 1000000000,
+    "chunk": 1000000000,
+    "document-group": 1000000000,
+    "topic-group": 1000000000,
+    "combine": 1000000000,
+    "corpus": 1000000,
+    "vector": 1000000,
+    "pairs": 1000000,
+    "overlap": 1000000,
+    "membership": 1000000,
+    "terms": 1000000,
+    "lexical-report": 1000000,
+    "report": 1000000
+  }
+}

@@ -101,3 +101,7 @@ deserve a separate test-support package only when multiple suites need them.
 ## Persistent pool
 
 Pool tests use channel handshakes for concurrency/admission bounds, CPU progress, cancellation and joined failure shutdown. T1/T2 parity compares every typed output at worker counts 1, 2, 4 and 8. CLI integration includes both pool topologies. Use the standard race-enabled suite.
+
+## Critical-path tests
+
+Policy tests verify upward ranks, asymmetric ordering, FIFO ties, future tails, missing estimates, rank snapshot ownership and admission bounds under both policies. Both topologies have task-output parity and fake-backend CLI tests, including profile identity and transition to the complete graph.

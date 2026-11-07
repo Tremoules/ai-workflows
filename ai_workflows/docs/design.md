@@ -369,3 +369,7 @@ exploratory choices distinct. For future backend configuration work, consult the
 [Ollama concurrency reference](https://docs.ollama.com/faq#how-does-ollama-handle-concurrent-requests)
 and verify behavior against the installed version; this roadmap assumes no backend
 defaults.
+
+## Critical-path implementation status
+
+[Critical-path selection](engine/critical-path.md) is implemented for the pool on T1/T2. Frozen family estimates are mandatory; the supplied development profile is unmeasured. Conservative route/chunk continuations refine on structural/routing outputs and disappear once the full graph is registered. Rank history is recorded. Pilot calibration and controlled performance evaluation remain future work.

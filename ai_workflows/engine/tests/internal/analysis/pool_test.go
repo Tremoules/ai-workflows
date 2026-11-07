@@ -3,6 +3,7 @@ package analysis_test
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -53,6 +54,19 @@ func TestPoolTopologyParity(t *testing.T) {
 				if !reflect.DeepEqual(reference.Tasks, actual.Tasks) || reference.Report != actual.Report {
 					t.Fatalf("%s pool=%d changed domain work", topology, workers)
 				}
+			}
+			profile, err := analysis.LoadCostProfile(filepath.Join("..", "..", "..", "..", "data", "costs", "development.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			config.Policy = "criticalPath"
+			config.CostProfile = profile
+			actual, err := analysis.RunConfigured(context.Background(), t2Fixture(), model, lexical.DefaultConfig(), config, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(reference.Tasks, actual.Tasks) || reference.Report != actual.Report {
+				t.Fatal("critical-path policy changed domain outputs")
 			}
 		})
 	}

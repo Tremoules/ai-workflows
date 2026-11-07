@@ -25,6 +25,20 @@ type poolCompletion[V any] struct {
 // goroutines. Only this calling goroutine owns readiness, expansion and publication.
 // Inference admission is coordinator-side: a blocked model task occupies no worker.
 func ExecutePool[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, onDispatch func(Descriptor)) (Results[V], error) {
+	return ExecutePoolWithPolicy(ctx, initial, workers, inferenceLimit, PoolPolicy[V]{Name: "fifo"}, onDispatch)
+}
+
+// ExecutePoolWithPolicy changes ready-task priority only. Admission, expansion,
+// ownership, Run methods and failure shutdown are identical for both policies.
+func ExecutePoolWithPolicy[V any](ctx context.Context, initial []Task[V], workers, inferenceLimit int, policy PoolPolicy[V], onDispatch func(Descriptor)) (Results[V], error) {
+	if policy.Name != "fifo" && policy.Name != "criticalPath" {
+		return nil, fmt.Errorf("policy must be fifo or criticalPath")
+	}
+	if policy.Name == "criticalPath" {
+		if err := policy.Costs.Validate(); err != nil {
+			return nil, err
+		}
+	}
 	if workers < 1 || inferenceLimit < 1 {
 		return nil, fmt.Errorf("workers and inference limit must be positive")
 	}
@@ -87,6 +101,22 @@ func ExecutePool[V any](ctx context.Context, initial []Task[V], workers, inferen
 	}
 	state := map[string]string{}
 	ready := []Task[V]{}
+	ranks := map[string]int64{}
+	updateRanks := func() error {
+		if policy.Name != "criticalPath" {
+			return nil
+		}
+		tails := map[string]int64{}
+		if policy.FutureTails != nil {
+			tails = policy.FutureTails(results)
+		}
+		var err error
+		ranks, err = UpwardRanks(tasks, policy.Costs, tails)
+		if err == nil {
+			recorder.Priorities(ranks, tails)
+		}
+		return err
+	}
 	observeCapacity := func() {
 		for _, task := range ready {
 			recorder.Capacity(task.ID, task.Resource == Inference && inferenceActive >= inferenceLimit)
@@ -113,6 +143,9 @@ func ExecutePool[V any](ctx context.Context, initial []Task[V], workers, inferen
 	}
 	enqueue()
 	observeCapacity()
+	if err := updateRanks(); err != nil {
+		return results, err
+	}
 	for len(results) < len(tasks) {
 		if err := ctx.Err(); err != nil {
 			return results, err
@@ -123,8 +156,12 @@ func ExecutePool[V any](ctx context.Context, initial []Task[V], workers, inferen
 			index := -1
 			for i, task := range ready {
 				if task.Resource != Inference || inferenceActive < inferenceLimit {
-					index = i
-					break
+					if index < 0 || (policy.Name == "criticalPath" && ranks[task.ID] > ranks[ready[index].ID]) {
+						index = i
+					}
+					if policy.Name == "fifo" {
+						break
+					}
 				}
 			}
 			if index < 0 {
@@ -193,6 +230,11 @@ func ExecutePool[V any](ctx context.Context, initial []Task[V], workers, inferen
 		}
 		enqueue()
 		observeCapacity()
+		if len(results) < len(tasks) {
+			if err := updateRanks(); err != nil {
+				return results, err
+			}
+		}
 	}
 	return results, ctx.Err()
 }

@@ -83,6 +83,9 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 	}}
 	if workflow.Executor == "masterWorker" {
 		policy := "fifo-admissible-v1"
+		if workflow.Policy == "criticalPath" {
+			policy = "critical-path-conservative-tails-v1"
+		}
 		limit := workflow.InferenceLimit
 		config.SchedulerPolicy = &policy
 		config.InferenceLimit = &limit
