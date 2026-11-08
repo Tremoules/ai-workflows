@@ -158,6 +158,14 @@ Package references: [Go](https://archlinux.org/packages/extra/x86_64/go/),
 
 ## macOS
 
+On this checkout's Apple Silicon Mac, Go 1.27.3 and Ollama are installed
+through Homebrew. The repository's `mise.toml` selects Go 1.27.3 so the
+older global mise Go setting does not override it. With mise activated in
+your shell, entering this repository selects that version; `mise exec -- go`
+also selects it explicitly. Ollama runs as a Homebrew service and starts at login.
+Check or restart it with `brew services info ollama` or
+`brew services start ollama`.
+
 1. Install Git if needed, for example through Apple's Command Line Tools with
    `xcode-select --install`. This is for Git availability, not a C build requirement.
 2. Install the Go `.pkg` from [Go downloads](https://go.dev/dl/). Choose darwin-arm64
