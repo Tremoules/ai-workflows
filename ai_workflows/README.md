@@ -82,7 +82,7 @@ T2 uses the same CPU/report components. Preparation registers UTF-8-safe chunk
 summaries and document reduction trees; membership registers bounded topic trees.
 Singleton joins pass through in Go. A bounded, provenance-recorded classification
 representation is used for long documents, while chunk summarization covers the
-complete source. See the [T2 guide](docs/engine/sequential-t2.md).
+complete source. See the [T2 guide](docs/engine/topology-t2.md).
 
 The CPU side graph computes corpus document frequencies, normalized TF-IDF
 vectors, deterministic batches of pairwise comparisons, and overlap findings.
@@ -229,9 +229,9 @@ output/
 - [Engine overview](docs/engine.md): shared architecture, contracts, and guide index.
 - [Complete code walkthrough](docs/engine/code-walkthrough.md): detailed shared main,
   package internals, sequential T1/T2 execution, metrics, persistence, and source indexes.
-- [Sequential T1 walkthrough](docs/engine/sequential-t1.md): current task flow,
+- [T1 topology guide](docs/engine/topology-t1.md): current task flow,
   configuration, source references, and limitations.
-- [Sequential T2 walkthrough](docs/engine/sequential-t2.md): source coverage,
+- [T2 topology guide](docs/engine/topology-t2.md): source coverage,
   classification representation, bounded reductions, and singleton behavior.
 - [Fixed fork-join](docs/engine/fixed-fork-join.md): fixed ownership, FIFO/criticalPath, regions, joins,
   resource admission, source references, and comparison limits.

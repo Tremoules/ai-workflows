@@ -27,8 +27,7 @@ limit does not prove simultaneous GPU execution. Server settings are not changed
 
 ## Shared production code
 
-- [RunConfigured](../../engine/internal/analysis/run.go) constructs the same initial
-  graph and selects `Execute` or `ExecutePool` using the resolved executor name.
+- [RunConfigured](../../engine/internal/analysis/run.go) constructs the selected topology graph and dispatches to the chosen executor.
 - [CPU builder](../../engine/internal/analysis/cpu.go) still calls the exact same
   [lexical algorithms](../../engine/internal/lexical/features.go) and
   [pair comparison/reduction methods](../../engine/internal/lexical/pairs.go).
@@ -37,7 +36,7 @@ limit does not prove simultaneous GPU execution. Server settings are not changed
   [hierarchical reductions](../../engine/internal/analysis/hierarchy.go),
   [topic routing](../../engine/internal/analysis/topic.go), report rendering and
   Ollama generation methods are reused. There is no parallel copy of an algorithm.
-- [expandTasks](../../engine/internal/workflow/pool.go) is shared by both executors:
+- [expandTasks](../../engine/internal/workflow/sequential.go) is shared by all four executors:
   obtain additions from the producer, insert immediately after it, validate the
   complete candidate graph with `Order`, and return the batch atomically.
 
@@ -120,7 +119,7 @@ error remains the returned workflow error; peer cancellation does not replace it
 
 Task cancellation is cooperative. A custom Run that ignores context and blocks
 forever can prevent shutdown; panic recovery is not added. These constraints also
-apply when introducing future executors. Domain functions and HTTP requests already
+apply to the other concurrent executors. Domain functions and HTTP requests already
 receive the derived cancellation context. No results map is shared with workers.
 
 ## Run records and metrics
@@ -189,3 +188,9 @@ stage, validates/publishes a keyed shuffle and routes reducer inputs through it.
 A nil controller preserves global pool behavior. Workers, inference admission,
 policy state, dependency snapshots, expansion/publication and joined shutdown are
 shared. Fixed fork-join retains its separate fixed-lane/region coordinator.
+
+## Application integration notes
+
+### Persistent pool integration
+
+The [pool guide](persistent-pool.md) documents the persistent executor flow. RunConfigured selects the executor after constructing the same graph. All four share expandTasks, Order, Describe, all Run closures and lexical/inference algorithms. Only the coordinator publishes results or expands graphs. Ready/Dispatch/Capacity/StartWorkerTask observations separate queue and worker events. runrecord.Resolve records the supplied workers/admission and FIFO policy. The example traces above describe sequential execution; pool dispatch order depends on readiness and completion arrival. See the source and test indexes in the [shared walkthrough](code-walkthrough.md) for its implementation.

@@ -1,7 +1,6 @@
 # Run records and measurements
 
-Implemented for sequential, persistent-pool, fixed fork-join and MapReduce T1/T2, reviewed 2026-11-07. The same recording hooks
-are designed for future parallel executors. This guide supersedes the original
+Implemented for sequential, persistent-pool, fixed fork-join and MapReduce T1/T2, reviewed 2026-11-07. The same recording hooks serve all implemented executors. This guide supersedes the original
 run-record design draft; benchmark campaigns and hardware utilization
 remain future work. Scheduler observations are implemented.
 

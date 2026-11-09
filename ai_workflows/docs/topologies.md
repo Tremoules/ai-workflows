@@ -8,8 +8,8 @@ in Git; no image-generation or drawing application is needed.
 
 See [strategy.md](strategy.md) for the full experimental decisions and
 [engine overview](engine.md) for shared architecture and
-[sequential T1 guide](engine/sequential-t1.md) and
-[sequential T2 guide](engine/sequential-t2.md) for implemented behavior.
+[sequential T1 guide](engine/topology-t1.md) and
+[sequential T2 guide](engine/topology-t2.md) for implemented behavior.
 
 ## Reading the graphs
 

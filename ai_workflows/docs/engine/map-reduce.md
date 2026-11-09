@@ -249,3 +249,78 @@ stage/shuffle/configuration artifacts. Collector tests verify snapshot ownership
 From `engine/` run `go test -race ./...`, `go vet ./...` and the normal build.
 Correctness tests require no model/GPU. Live runs remain development smoke tests
 with uncontrolled model residency and unmeasured example costs.
+
+## Application integration notes
+
+### MapReduce integration: normal flow and package boundaries
+
+The [MapReduce chapter](map-reduce.md) is the complete MapReduce executor walkthrough,
+including commands, task-family stage mapping, extra barriers, keyed input
+routing, cancellation and schema fields. Read shared main/preflight and domain
+sections above first: source normalization, inference prompts, lexical formulas,
+T2 groups, membership validation and result persistence remain shared.
+
+### Domain plan and shared grouping
+
+[RunConfigured](../../engine/internal/analysis/run.go) selects
+`ExecuteMapReduceWithPolicy` with the same initial graph and `ReadyPolicy`.
+[mapReducePlan](../../engine/internal/analysis/mapreduce.go) assigns descriptors
+to ordered phases/rounds and keys. Document maps include classification and their
+own direct/chunk summaries, preserving the existing pipeline. T2 document and
+topic intermediates retain their existing level/group IDs and child order.
+
+[groupDocuments](../../engine/internal/analysis/topic.go) now factors canonical
+membership grouping used both by topic-task construction and shuffle planning.
+The plan's membership callback validates the assignment set and returns one
+topic key with ordered document-summary references, including empty topics.
+It does not perform inference, eagerly chunk sources or change typed task outputs.
+
+### Generic stage/shuffle controller and worker coordinator
+
+[MapReducePlan](../../engine/internal/workflow/mapreduce.go) describes placement
+and the named shuffle callback without document-specific types. The controller
+`mapReduceState` owns positions, current/last stage, observed ordinal and accepted
+per-key immutable value subsets. `validate` checks complete candidate placements
+and forward stage edges. `accept` validates expansion and shuffle before state
+publication; duplicate keys/values, unpublished references and out-of-key reducer
+reads fail atomically. `advance` opens the smallest unfinished coordinate only
+after all current-stage work is published. Empty stages are skipped.
+
+The pool's [ExecutePoolWithPolicy](../../engine/internal/workflow/pool.go) and
+MapReduce now delegate persistent-worker mechanics to `executeConcurrent`. A nil
+stage controller gives the unchanged global-ready pool. A nonnil controller
+restricts enqueuing, observes key/stage activation, validates candidate expansion
+and supplies routed dependency snapshots. No second copy of idle-worker tracking,
+inference admission, publication, policy state or joined cleanup is introduced.
+
+At dispatch, `mapReduceState.inputs` obtains topic summary leaves through the
+accepted key index. Only membership gates and same-key intermediate reductions
+use ordinary published predecessor values. Unrouted CPU/coordination tasks use
+the shared `dependencyInputs` helper, also reused by fork-join. A worker receives
+only a new declared-input map. It cannot inspect the global result/shuffle index.
+
+The worker set persists across all stages. Bulk barriers wait for successful
+publications rather than shutting down/forking workers at each transition.
+Keys are logical routing groups, not worker ownership: same-key independent T2
+groups can occupy several workers. Critical-path selection uses logical DAG ranks
+only among currently eligible active-stage tasks, retaining FIFO ties.
+
+### Observations, shutdown and persistence
+
+`metrics.ScopeEvent` supplies the common span fields. `RegionEvent` is a
+compatibility alias for fork regions; `StageEvent` adds phase/round/kind. MapReduce
+uses `MapKey` / `TaskStage` and `StageStart` / `StageEnd`; workers remain alive
+between successful stage spans. `Shuffled` records successful publication offset,
+producer/stage, canonical key/reference lists and exact input count. Snapshots
+deep-copy task pointers, stage terminal metadata and nested shuffle input slices.
+
+The shared deferred shutdown cancels/closes/drains/joins workers before ending a
+failed/canceled current stage. Prior published outputs survive; invalid producers
+or in-flight shutdown values do not become successful results. `Joined` still
+marks successful executor shutdown before domain result collection. Existing
+writer/finalization APIs and result schemas remain unchanged.
+
+`runrecord.Resolve` records `keyed-bulk-stages-v1`, the keyed no-worker-affinity
+rule and stage-scoped FIFO/critical-path identities. Generic task/request counters
+are unchanged; no shuffle pseudo-task inflates logical work. See the updated
+production declaration/test indexes and [run-record specification](../run-records.md).

@@ -6,7 +6,7 @@ Status reviewed on 2026-11-07: mixed T1 and T2 sequential are implemented. Persi
 Controlled measurements remain future work. This
 document describes future approaches and evaluation, not completed experiments.
 For shared architecture, see [engine.md](engine.md). For current execution and
-source references, see [sequential T1](engine/sequential-t1.md).
+source references, see [sequential T1](engine/topology-t1.md).
 
 The [agreed strategy](strategy.md), revised on 2026-10-22, settles the main
 choices previously left open here: two principal topologies, three execution
@@ -56,7 +56,7 @@ pairwise findings, finalizes membership, combines summaries and terms per topic,
 and joins both branches in a report. Topic tasks are registered after membership,
 while document summaries depend only on their own classification. The sequential
 executor still runs one task at a time, with no worker pool or admission semaphore.
-The [sequential T1](engine/sequential-t1.md) and [sequential T2](engine/sequential-t2.md)
+The [sequential T1](engine/topology-t1.md) and [sequential T2](engine/topology-t2.md)
 walkthroughs describe actual source and behavior; the [engine overview](engine.md) contains shared contracts.
 
 | Capability | Status |
@@ -175,13 +175,13 @@ task submits an HTTP request and waits for output.
 | --- | --- |
 | Workflow workers `p` | Application task concurrency. |
 | `GOMAXPROCS` | Limit on simultaneous execution of Go code on CPU threads; not goroutine count. |
-| Application inference limit `c` | Implemented coordinator-side inference-task admission for masterWorker. |
+| Application inference limit `c` | Implemented coordinator-side inference-task admission for all concurrent executors. |
 | Backend model parallelism `q` | Concurrent inference capacity configured in Ollama, commonly through `OLLAMA_NUM_PARALLEL`. |
 | Inference CPU threads | Backend CPU execution setting, separate from Go workers. |
 
 Each inference task issues one synchronous request, so at most `p` requests could
-be outstanding in a future parallel executor; an additional admission limit would
-bound this by `min(p, c)`. The report and empty-topic tasks issue no requests.
+be outstanding in a concurrent executor; the implemented admission limit bounds
+this by `min(p, c)`. The report and empty-topic tasks issue no requests.
 
 With `p = 4` and backend capacity `q = 1`, four eligible inference tasks could have
 outstanding requests while only one is processed and the others wait, subject to

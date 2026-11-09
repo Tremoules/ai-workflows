@@ -160,3 +160,9 @@ complement the same profile identity and rank-update audit. Shared policy tests
 now run ordering/tie/forecast assertions through all three concurrent executors;
 MapReduce parity/CLI tests exercise both topologies with the complete-graph
 transition after membership publication. Costs remain frozen before execution.
+
+## Application integration notes
+
+### Critical-path integration
+
+The [critical-path guide](critical-path.md) documents the policy shared by the pool, fixed fork-join and MapReduce. analysis/priority.go loads strict frozen cost profiles and forecasts unregistered continuations from plans/classification outputs. workflow/priority.go computes reverse-topological upward ranks. ExecutePoolWithPolicy, ExecuteForkJoinWithPolicy and ExecuteMapReduceWithPolicy share ReadyPolicy state for validation, forecasts, rank updates, audit and selection. The pool admits globally ready work; fork-join admits only the current region's tasks on idle fixed lanes. All three select highest logical rank and retain FIFO ties within their admissible scope. metrics records owned rank_updates. Main accepts -policy and -cost-profile; runrecord preserves all estimates and source identity. Full graph ranks replace conservative tails after membership expansion. No live Run duration updates costs.

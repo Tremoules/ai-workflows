@@ -6,7 +6,7 @@ Agreed scope revision: 2026-10-22. Mixed T1 sequential now implements CPU lexica
 analysis, per-document classification/summaries, and the complete report. T2
 sequential now reuses the CPU branch with explicit chunks and hierarchical reductions.
 Persistent pool, fixed fork-join and MapReduce support both policies and topologies. See [engine.md](engine.md)
-for shared architecture, [sequential T1](engine/sequential-t1.md) for implemented
+for shared architecture, [sequential T1](engine/topology-t1.md) for implemented
 task flow/source references, and [strategy.md](strategy.md) for evaluation tracks.
 
 ## Useful report output
@@ -172,10 +172,10 @@ Tests cover analytical TF-IDF fixtures, zero vectors, pair coverage, bounded top
 stable rankings, validation, cancellation, and complete report joins.
 
 T2 sequential now adds chunk/document and grouped topic aggregation while
-preserving these CPU components. See its [guide](engine/sequential-t2.md) for
-classification sampling and singleton semantics. A parallel T2 run must later be compared with
-sequential T2, not sequential T1. Required future parallel executors are persistent
-worker pool, fixed fork-join, and MapReduce. See the
+preserving these CPU components. See its [guide](engine/topology-t2.md) for
+classification sampling and singleton semantics. A concurrent T2 run must be compared with sequential T2 for a scheduler
+comparison. Persistent pool, fixed fork-join, and MapReduce are implemented on
+both topologies. See the
 [strategy](strategy.md#experiment-matrix-and-measurement-protocol) for the 48-configuration
-core and separate CPU/mixed/inference-capacity tracks. No performance measurements
-or parallel executor is implemented by this T1 change.
+core and separate CPU/mixed/inference-capacity tracks. This guide specifies the workload; controlled performance measurements remain
+future work.

@@ -219,7 +219,7 @@ runs with uncontrolled model residency, not benchmark repetitions; see the
 [run-record guide](run-records.md). All tasks execute sequentially.
 For T2, run `go run ./cmd/ai-workflows -executor sequential -topology T2`; default example settings
 produce 48 tasks, 27 model calls, and the same 15 CPU comparisons. See the
-[T2 guide](engine/sequential-t2.md) for chunk/group/classification settings.
+[T2 guide](engine/topology-t2.md) for chunk/group/classification settings.
 
 After a model request, `ollama ps` shows model placement while it remains loaded:
 

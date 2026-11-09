@@ -2,8 +2,8 @@
 
 Mixed T1 and T2 sequential workflows are implemented. [Parallel executors](../../docs/strategy.md)
 include the persistent pool, fixed fork-join and MapReduce for T1/T2. See the [engine overview](../../docs/engine.md) for shared contracts and
-the [sequential T1](../../docs/engine/sequential-t1.md) and
-[sequential T2](../../docs/engine/sequential-t2.md) guides for source references.
+the [sequential T1](../../docs/engine/topology-t1.md) and
+[sequential T2](../../docs/engine/topology-t2.md) guides for source references.
 
 ```text
 CLI -> analysis -> workflow
@@ -56,7 +56,7 @@ see their own vectors. Report assembly depends on both the AI and CPU branches.
 
 T2 uses deterministic byte chunks, explicitly recorded classification excerpts,
 and fixed-fan-in document/topic trees; singleton joins use Go pass-throughs. See
-[sequential T2](../../docs/engine/sequential-t2.md) for details.
+[sequential T2](../../docs/engine/topology-t2.md) for details.
 
 The CLI saves domain results only on success. `results.json` is schema version 2 and
 includes typed outputs, settings, and resolved execution descriptors. Descriptors

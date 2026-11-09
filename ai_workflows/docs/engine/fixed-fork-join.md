@@ -266,7 +266,7 @@ per-document pipeline progress, fixed ownership, nonoverlapping region joins,
 failure cleanup and invalid-plan/expansion rejection. Shared admission tests
 exercise CPU progress around blocked inference under both policies with the same
 worker/capacity bounds used for the pool. Shared policy tests prove asymmetric
-ordering, FIFO ties and future-tail selection for both executors. Dedicated
+ordering, FIFO ties and future-tail selection for pool and fork-join. Dedicated
 [fork-join policy tests](../../engine/tests/internal/workflow/forkjoin_priority_test.go)
 prove busy-lane/future-region restrictions, rank updates after expansion, invalid
 policy rejection, and joined shutdown after a forecast error.
@@ -281,3 +281,67 @@ identity. Metrics tests verify snapshot ownership and the joined timing boundary
 Run `go test -race ./...`, `go vet ./...` and the normal build from `engine/`.
 These correctness tests use fake inference and do not evaluate model quality,
 GPU throughput or benchmark speedup.
+
+## Application integration notes
+
+### Fixed fork-join integration
+
+The [fork-join chapter](fixed-fork-join.md) follows fixed fork-join from CLI
+selection through frozen domain placement, generic execution, observations and
+persistence. `analysis/forkjoin.go` maps sorted document IDs and configured topic
+indices to lanes; `workflow/forkjoin.go` validates complete placement tables and
+runs four explicitly joined regions. It reuses `Order`, `expandTasks`, `Describe`,
+the original task bodies and the shared `worker.go` runner/ready-policy selector.
+The persistent pool still has one worker lifetime and global load balancing.
+
+Region forks/joins are extra scheduling barriers, recorded separately from DAG
+edges. All T2 groups retain document/topic lane affinity; no recursive subgroup
+forks are implemented. Policy selection considers dependency-ready tasks on idle
+assigned lanes with available inference capacity. FIFO selects the earliest;
+criticalPath selects greatest logical rank with FIFO ties. Upward ranks omit
+extra executor barriers and lane/resource contention. The chapter explains why this
+can idle workers and reduce overlap compared with the pool.
+
+`metrics.Placement`, `RegionStart` and `RegionEnd` capture one-based ownership and
+region lifetimes. `Joined` records successful concurrent shutdown, excluding later
+domain result collection. `Finish` uses it for makespan; sequential retains report
+publication. `runrecord.Resolve` records `workflow-joined-v2` and the frozen
+partition/policy identities. This additive record change distinguishes the
+previous pool report-publication boundary. Source/test indexes include the new
+executor, reusable worker infrastructure, parity and lifecycle checks.
+
+### Shared policy integration for fixed fork-join
+
+[ReadyPolicy](../../engine/internal/workflow/priority.go) now names the generic
+policy configuration; `PoolPolicy` remains an alias so existing callers compile.
+Its private `readyPolicy` state holds the frozen configuration, recorder and
+current ranks. `newReadyPolicy` validates names and required costs. The `update`
+method invokes the unchanged domain forecast, runs `UpwardRanks` and records
+owned maps. The `choose` method calls the shared `selectReady` with the executor's
+admissibility predicate. FIFO skips all rank/forecast computation.
+
+[RunConfigured](../../engine/internal/analysis/run.go) builds one identical policy
+configuration before selecting the concurrent executor. No prompts, lexical
+methods, T2 chunking/groups or routing callbacks change. Generic executors need
+no document or model knowledge. [ExecuteForkJoinWithPolicy](../../engine/internal/workflow/forkjoin.go)
+wraps the same region traversal as FIFO; the original `ExecuteForkJoin` remains
+its FIFO convenience wrapper.
+
+Fork-join initializes ranks after registration and before the first fork, then
+updates after each successful nonterminal publication, including expansion.
+Each next dispatch uses the updated state. No extra update is added solely for
+crossing a region boundary. A rank/forecast error follows the same cancellation,
+drain and join cleanup path; previously published values remain available.
+
+Ranks cover the logical graph and forecasts, including future-region nodes, but
+only current-region tasks on idle assigned lanes with inference capacity can
+compete. Later regions cannot open early and tasks cannot migrate. The policy
+therefore prioritizes logical criticality under structural constraints rather
+than predicting the exact critical path of the final resource-limited schedule.
+
+`runrecord.Resolve` saves
+`critical-path-static-regions-conservative-tails-v1` for this variant, together
+with the original frozen partition rule, joined timing boundary and profile
+values/path/hash. The same `metrics.rank_updates` audit shape is reused. See the
+[policy guide](critical-path.md) and [fork-join chapter](fixed-fork-join.md) for
+commands, validation, limitations and test references.

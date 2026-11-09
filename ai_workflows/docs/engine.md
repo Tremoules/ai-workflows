@@ -6,21 +6,25 @@ behavior for each executor/topology combination belongs in the implementation
 planned experiments and scope are covered in [strategy.md](strategy.md).
 
 For a detailed source-level tour, read the [complete code walkthrough](engine/code-walkthrough.md).
-It follows shared main/preflight, every package, sequential T1/T2, metrics and
-persistence, with complete example traces and declaration/test indexes.
+It follows main/preflight, shared packages, executor selection, metrics and
+persistence, with declaration and test indexes. The topology guides contain
+concrete sequential reference traces.
 
-Reviewed 2026-11-07. Mixed T1 and T2 sequential references are implemented.
+Both T1 and T2 have sequential references.
 Persistent worker pool, fixed fork-join and MapReduce support both topologies and policies.
 
 ## Implementation guides
 
-| Executor and topology | Status | Documentation |
+| Dimension | Status | Documentation |
 | --- | --- | --- |
-| Sequential T1 | Implemented mixed CPU/inference reference | [Sequential T1 walkthrough](engine/sequential-t1.md) |
-| Sequential T2 | Implemented nested hierarchy with shared CPU analysis | [Sequential T2 walkthrough](engine/sequential-t2.md) |
+| T1 topology | Implemented for all executors | [T1 graph guide](engine/topology-t1.md) |
+| T2 topology | Implemented for all executors | [T2 graph guide](engine/topology-t2.md) |
+| Sequential executor, T1/T2 | Implemented reference traversal | [Sequential executor](engine/sequential.md) |
 | Persistent worker pool, T1/T2 | Implemented, FIFO / critical path | [Pool walkthrough](engine/persistent-pool.md) |
 | Fixed fork-join, T1/T2 | Implemented, FIFO / critical path, fixed lanes and four regions | [Fork-join walkthrough](engine/fixed-fork-join.md) |
 | MapReduce, T1/T2 | Implemented, FIFO / critical path, keyed bulk stages | [MapReduce walkthrough](engine/map-reduce.md) |
+| FIFO policy | Default, all concurrent executors | [FIFO policy](engine/fifo.md) |
+| Critical-path policy | All concurrent executors; frozen costs required | [Critical-path policy](engine/critical-path.md) |
 
 The CLI selects these independently with `-executor sequential|masterWorker|forkJoin|mapReducer`
 and `-topology T1|T2` (choose one value per flag). Defaults are `sequential`
@@ -65,7 +69,7 @@ JSON is used at inference and artifact boundaries.
 | Resource | Meaning |
 | --- | --- |
 | `cpu` | Scheduled computational work |
-| `inference` | A model request; future parallel dispatch also requires inference admission |
+| `inference` | A model request; concurrent dispatch also requires inference admission |
 | `coordination` | Membership joins and presentation/control work |
 
 Labels describe requirements, not measured hardware utilization. The current
@@ -95,8 +99,8 @@ is not published as completion.
 
 The existing sequential executor chooses the first eligible task in definition
 order and runs it synchronously. That is a stable reference, not a concurrent
-FIFO scheduler. Future executor-specific ready queues, partitions, barriers, and
-admission behavior must be described in their own guides.
+FIFO scheduler. The concurrent executor guides describe ready queues, partitions, barriers and
+admission behavior.
 
 ## Cancellation and failures
 
@@ -124,8 +128,8 @@ The implemented [run record](run-records.md) saves a separate schema-1 `run.json
 with configuration, identity, metadata, and task/request observations. Failed or
 canceled workflows retain this record without a complete domain report. Read-only
 metadata probes, initial/final record writes, and domain saving are outside primary
-timing. A thread-safe collector prepares the same hooks for future executors;
-parallel dispatch/admission events are implemented; controlled campaigns remain future work.
+timing. The thread-safe collector records parallel dispatch/admission events; controlled
+campaigns remain future work.
 
 Tests use deterministic CPU fixtures, fake inference, and local HTTP servers.
 All suites live in the mirrored [tests tree](../engine/tests/README.md), separate
@@ -144,23 +148,12 @@ go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
 
 ## Documentation layout and maintenance
 
-```text
-docs/
-  engine.md                    Shared architecture and guide index
-  engine/
-    sequential-t1.md           Implemented T1 sequence, tasks, flags, and source links
-    sequential-t2.md           Implemented T2 chunks, reductions, and source links
-    persistent-pool.md         Global ready queue, workers, admission, shutdown
-    critical-path.md           Frozen costs, ranks and unresolved routing
-    fixed-fork-join.md          Fixed lanes, region forks/joins, both policies
-    map-reduce.md              Bulk stages, keyed shuffle, both policies
-    ...                        Future executor/topology walkthroughs
-```
-
-Guides for all current executor/topology combinations above exist. Keep shared contracts here; put task counts,
-execution order, executor-specific synchronization, examples, and source-line
-references in the appropriate detailed guide. Update both status and links when
-adding a guide, and refresh source anchors when code moves.
+The [code walkthrough](engine/code-walkthrough.md) is the shared entry point.
+Read one [topology](engine/topology-t1.md) or [T2 topology](engine/topology-t2.md)
+guide, one executor guide from the table above, and one applicable policy guide.
+Source and test links in each guide trace the implementation; the walkthrough
+contains the complete declaration and test indexes. Keep these guides aligned
+when dispatch or graph construction changes.
 
 Related documents: [mixed workload](mixed-workload.md), [topology diagrams](topologies.md),
 [CPU algorithm specification](../engine/internal/lexical/README.md), and
@@ -169,7 +162,7 @@ experimental plans and future capabilities.
 
 ## Ready-task policies
 
-All concurrent executors support FIFO and [critical-path selection](engine/critical-path.md).
+All concurrent executors support [FIFO](engine/fifo.md) and [critical-path selection](engine/critical-path.md).
 They use the same rank/forecast component; fork-join filters candidates to the
 current region and idle assigned lanes before priority selection. MapReduce
 filters candidates to its active bulk stage and routes topic leaves through an

@@ -1,9 +1,10 @@
 # AI Workflows
 
 PPC (Programação Paralela e Concorrente) project exploring scheduling strategies
-for AI workflows. The current implementation is sequential and persistent-pool Go executors using
-local Ollama inference and CPU lexical analysis. Mixed T1 and T2 sequential
-references are implemented; persistent worker pool supports both topologies; remaining schedulers and experiments are future work.
+for AI workflows. The implementation has sequential, persistent worker pool, fixed fork-join and
+MapReduce Go executors using local Ollama inference and CPU lexical analysis. All
+four support T1 and T2. The concurrent executors support FIFO and critical-path
+ready selection; controlled experiments are future work.
 
 ## Start here
 
@@ -15,10 +16,11 @@ references are implemented; persistent worker pool supports both topologies; rem
 - [Engine overview](ai_workflows/docs/engine.md): shared architecture, contracts,
   and the index of implementation guides.
 - [Complete code walkthrough](ai_workflows/docs/engine/code-walkthrough.md): detailed
-  shared main, all packages, sequential T1/T2, metrics, persistence, and source indexes.
-- [Sequential T1 guide](ai_workflows/docs/engine/sequential-t1.md): concrete task
+  shared main, package boundaries, executor and policy selection, metrics,
+  persistence, and source indexes; detailed traces live in the focused guides.
+- [T1 topology guide](ai_workflows/docs/engine/topology-t1.md): concrete task
   flow, configuration, source references, and current limits.
-- [Sequential T2 guide](ai_workflows/docs/engine/sequential-t2.md): explicit chunk
+- [T2 topology guide](ai_workflows/docs/engine/topology-t2.md): explicit chunk
   planning, bounded classification, and hierarchical document/topic reductions.
 - [Strategy roadmap](ai_workflows/docs/design.md): execution approaches, worker
   and inference concurrency, and measurements guided by Gustavo's tips.

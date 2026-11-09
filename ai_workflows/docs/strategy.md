@@ -7,7 +7,7 @@ delivery window. This is the decision record for the next implementation and
 evaluation phases. It describes planned work, not capabilities already present.
 Mixed T1 and T2 sequential references are implemented as of 2026-10-22. The persistent pool, fixed fork-join and MapReduce with both policies are implemented;
 benchmark infrastructure remains future work. See [engine.md](engine.md)
-for shared architecture, [sequential T1](engine/sequential-t1.md) for current
+for shared architecture, [sequential T1](engine/topology-t1.md) for current
 behavior, and [design.md](design.md) for background and the relationship
 to the submitted proposal and Gustavo's feedback.
 
