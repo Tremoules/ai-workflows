@@ -310,23 +310,23 @@ primary timing boundary, which includes classification through report completion
 
 ## Integration with the current engine
 
-Reusable implemented boundaries now include:
+- [Typed task contracts](../engine/internal/workflow/task.go) define results and
+  resource descriptors. [Graph helpers](../engine/internal/workflow/graph.go)
+  validate dependencies and expansion batches.
+- [T1 task construction](../engine/internal/analysis/tasks.go) builds per-document
+  tasks and the membership join. [topic.go](../engine/internal/analysis/topic.go)
+  registers routed topic work.
+- [CPU algorithms](../engine/internal/lexical/README.md) implement versioned
+  feature and weighting rules, pair batching, and deterministic reductions.
+- [The inference boundary](../engine/internal/analysis/inference.go) builds
+  per-document schemas and prompts behind the shared generator interface.
 
-- [Typed tasks and registration](../engine/internal/workflow/sequential.go): generic results,
-  resource descriptors, validation, and coordinator-side expansion batches.
-- [Mixed T1 construction](../engine/internal/analysis/run.go): per-document tasks and the
-  membership join; [topic.go](../engine/internal/analysis/topic.go) registers routed topic work.
-- [CPU algorithms](../engine/internal/lexical/README.md): versioned feature/weighting rules,
-  pair batches, bounded findings, and deterministic reductions.
-- [Inference boundary](../engine/internal/analysis/inference.go): per-document schemas and
-  prompts; the model client and fakes can be reused by later executors.
-
-Future needs include executor selection, bounded dispatch, synchronized results
-and dependency release, coordinated failure/cancellation, and measurement metadata.
-Preserve declared-input isolation, validation before executing each graph, and
-report order independent of completion order. Concurrent workers must not mutate
-the current ordinary results map without synchronization. Decide whether progress
-callbacks are serialized before reusing them in parallel execution.
+Concurrent coordinators control dispatch and dependency release, validate each
+registration batch, and publish outputs. Workers receive only their declared
+inputs. Coordinators invoke progress callbacks and join workers before returning.
+The domain assembles reports in canonical order, independently of completion
+order. See the [engine overview](engine.md) for the implemented executor and
+measurement boundaries.
 
 Exploit each topic's own dependencies rather than accidentally imposing an
 all-documents summary barrier, except for documented structure-specific joins.

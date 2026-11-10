@@ -47,34 +47,39 @@ func reductionTask(id, outputID string, children []string, subject reductionSubj
 	if len(children) < 2 {
 		resource = workflow.Coordination
 	}
-	return task{ID: id, Resource: resource, DependsOn: dependencies, Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
-		text := "No documents were assigned to this topic."
-		switch len(children) {
-		case 0:
-		case 1:
-			text = in[children[0]].Summary.Text
-		default:
-			summaries := make([]Summary, 0, len(children))
-			for _, child := range children {
-				summaries = append(summaries, *in[child].Summary)
+	return task{
+		ID:        id,
+		Resource:  resource,
+		DependsOn: dependencies,
+		Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
+			text := "No documents were assigned to this topic."
+			switch len(children) {
+			case 0:
+			case 1:
+				text = in[children[0]].Summary.Text
+			default:
+				summaries := make([]Summary, 0, len(children))
+				for _, child := range children {
+					summaries = append(summaries, *in[child].Summary)
+				}
+				source := struct {
+					Subject   reductionSubject `json:"subject"`
+					Summaries []Summary        `json:"summaries"`
+				}{subject, summaries}
+				length := "80-120"
+				if final && subject.Kind == "topic" {
+					length = "150-200"
+				}
+				instruction := "Combine these " + subject.Kind + " source summaries into one coherent summary of " + length + " English words. Preserve important facts and limitations without inventing facts. Return plain prose without a heading."
+				var err error
+				text, err = generate(ctx, model, instruction, source, nil)
+				if err != nil {
+					return TaskOutput{}, err
+				}
 			}
-			source := struct {
-				Subject   reductionSubject `json:"subject"`
-				Summaries []Summary        `json:"summaries"`
-			}{subject, summaries}
-			length := "80-120"
-			if final && subject.Kind == "topic" {
-				length = "150-200"
-			}
-			instruction := "Combine these " + subject.Kind + " source summaries into one coherent summary of " + length + " English words. Preserve important facts and limitations without inventing facts. Return plain prose without a heading."
-			var err error
-			text, err = generate(ctx, model, instruction, source, nil)
-			if err != nil {
-				return TaskOutput{}, err
-			}
-		}
-		return TaskOutput{Summary: &Summary{outputID, text}}, nil
-	}}
+			return TaskOutput{Summary: &Summary{outputID, text}}, nil
+		},
+	}
 }
 
 // buildDocumentTasks is the preparation expansion for T2. Each chunk waits only
@@ -90,22 +95,27 @@ func buildDocumentTasks(documentID string, plan DocumentPlan, config WorkflowCon
 		if strings.TrimSpace(chunk.Text) == "" {
 			resource = workflow.Coordination
 		}
-		tasks = append(tasks, task{ID: id, Resource: resource, DependsOn: []string{"classify:" + documentID}, Run: func(ctx context.Context, _ inputs) (TaskOutput, error) {
-			// Whitespace-only chunks preserve exact source coverage but need no model call.
-			text := ""
-			if strings.TrimSpace(chunk.Text) != "" {
-				source := struct {
-					DocumentID string `json:"document_id"`
-					Chunk      Chunk  `json:"chunk"`
-				}{documentID, chunk}
-				var err error
-				text, err = generate(ctx, model, "Summarize this document chunk in 60-100 English words using only its content. Preserve important facts and limitations. Return plain prose without a heading.", source, nil)
-				if err != nil {
-					return TaskOutput{}, err
+		tasks = append(tasks, task{
+			ID:        id,
+			Resource:  resource,
+			DependsOn: []string{"classify:" + documentID},
+			Run: func(ctx context.Context, _ inputs) (TaskOutput, error) {
+				// Whitespace-only chunks preserve exact source coverage but need no model call.
+				text := ""
+				if strings.TrimSpace(chunk.Text) != "" {
+					source := struct {
+						DocumentID string `json:"document_id"`
+						Chunk      Chunk  `json:"chunk"`
+					}{documentID, chunk}
+					var err error
+					text, err = generate(ctx, model, "Summarize this document chunk in 60-100 English words using only its content. Preserve important facts and limitations. Return plain prose without a heading.", source, nil)
+					if err != nil {
+						return TaskOutput{}, err
+					}
 				}
-			}
-			return TaskOutput{Summary: &Summary{id, text}}, nil
-		}})
+				return TaskOutput{Summary: &Summary{id, text}}, nil
+			},
+		})
 	}
 	return append(tasks, buildReductionTree("document-group:"+documentID, "summarize:"+documentID, leaves, reductionSubject{Kind: "document", ID: documentID}, config.GroupSize, nil, model)...)
 }

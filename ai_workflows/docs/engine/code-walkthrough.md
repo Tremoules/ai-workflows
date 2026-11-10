@@ -25,9 +25,9 @@ contain concrete example traces.
 
 | Dimension | Focused guides | CLI selection |
 | --- | --- | --- |
-| Topology | [T1](topology-t1.md), [T2](topology-t2.md) | `-topology T1|T2` |
-| Executor | [Sequential](sequential.md), [persistent pool](persistent-pool.md), [fixed fork-join](fixed-fork-join.md), [MapReduce](map-reduce.md) | `-executor sequential|masterWorker|forkJoin|mapReducer` |
-| Ready policy | [FIFO](fifo.md), [critical path](critical-path.md) | `-policy fifo|criticalPath` |
+| Topology | [T1](topology-t1.md), [T2](topology-t2.md) | `-topology T1\|T2` |
+| Executor | [Sequential](sequential.md), [persistent pool](persistent-pool.md), [fixed fork-join](fixed-fork-join.md), [MapReduce](map-reduce.md) | `-executor sequential\|masterWorker\|forkJoin\|mapReducer` |
+| Ready policy | [FIFO](fifo.md), [critical path](critical-path.md) | `-policy fifo\|criticalPath` |
 
 All eight topology/executor combinations run. The three concurrent executors
 support both policies on both topologies. Sequential accepts its default `fifo`
@@ -112,8 +112,10 @@ The dashed edge is runtime interface use, not an `analysis -> ollama` import.
 
 ## 2. Shared main: the complete application lifecycle
 
-Primary source: [main.go](../../engine/cmd/ai-workflows/main.go), especially [main](../../engine/cmd/ai-workflows/main.go#L21) and [run](../../engine/cmd/ai-workflows/main.go#L30). The same
-application shell serves both current topologies. `RunConfigured` selects `Execute`, `ExecutePoolWithPolicy`, `ExecuteForkJoinWithPolicy`, or `ExecuteMapReduceWithPolicy` after building the selected topology graph.
+[main](../../engine/cmd/ai-workflows/main.go#L10) handles process exit and delegates
+preflight, execution, and persistence to [run](../../engine/cmd/ai-workflows/run.go#L21).
+Both topologies use this entry point. After building the selected topology graph,
+`RunConfigured` dispatches it to one of the four executors in section 4.
 
 ### 2.1 Enter the application and start setup timing
 
@@ -173,9 +175,9 @@ The order in `run` is deliberate:
 4. Construct `ollama.Client`, which validates transport/generation settings.
 5. Load and validate input files.
 
-The lexical validator ([Config.Validate](../../engine/internal/lexical/pairs.go#L26)) requires positive term/batch/
+The lexical validator ([Config.Validate](../../engine/internal/lexical/config.go#L24)) requires positive term/batch/
 report limits and finite, ordered thresholds `0 <= overlap <= duplicate <= 1`.
-The workflow validator ([WorkflowConfig.Validate](../../engine/internal/analysis/planning.go#L34)) accepts all four executors, `T1`/`T2`, FIFO or concurrent critical path, chunk caps of at least four bytes, classification
+The workflow validator ([WorkflowConfig.Validate](../../engine/internal/analysis/config.go#L37)) accepts all four executors, `T1`/`T2`, FIFO or concurrent critical path, chunk caps of at least four bytes, classification
 caps of at least 64 bytes, and group size at least two. The group restriction
 ensures a reduction tree shrinks. T2 values are still validated for T1, although
 they do not alter T1's task construction.
@@ -184,7 +186,7 @@ The CLI trims/uppercases topology names; `RunConfigured` does so again for direc
 API callers. Executor names use the exact spelling shown above. Unsupported
 executors never silently fall back to sequential execution.
 
-[New](../../engine/internal/ollama/client.go#L41) accepts an absolute HTTP(S) URL with a host, no user-info/query/
+[New](../../engine/internal/ollama/client.go#L25) accepts an absolute HTTP(S) URL with a host, no user-info/query/
 fragment, and positive context/output/timeout values. It requires more than
 512 units of remaining context after reserving output. Construction only creates
 a reusable client; it does not test reachability or generate/load a model.
@@ -211,7 +213,7 @@ tokenize, compute vectors, classify, or chunk sources.
 
 [DecodeJSON](../../engine/internal/analysis/dataset.go#L60) uses `DisallowUnknownFields` and a second decode requiring
 EOF to reject unknown properties and trailing JSON values. This is not a custom
-JSON parser or a duplicate-key detector. [Dataset.Validate](../../engine/internal/analysis/dataset.go#L115) requires
+JSON parser or a duplicate-key detector. [Dataset.Validate](../../engine/internal/analysis/dataset.go#L120) requires
 at least one document/topic, valid source UTF-8, nonempty IDs/content/topic
 descriptions, and unique document and topic IDs. It does not require balanced
 topic populations or known expected classifications.
@@ -226,7 +228,7 @@ After successful loading, `signal.NotifyContext` attaches `os.Interrupt`
 handling to a background context. `defer stop()` releases that signal handling.
 The installed context begins at this point, not before flag parsing/file loading.
 
-The CLI constructs `analysis.InferenceSettings` and calls [Resolve](../../engine/internal/runrecord/record.go#L65).
+The CLI constructs `analysis.InferenceSettings` and calls [Resolve](../../engine/internal/runrecord/config.go#L56).
 That function records workflow/lexical/inference settings, absolute dataset/output
 paths, current working directory, and a copy of the original argument array. It
 adds implicit settings, version identifiers, system-prompt hash, the effective worker count,
@@ -240,7 +242,7 @@ receive this same resolved snapshot rather than reconstructing their own default
 
 ### 2.6 Collect identity and best-effort metadata outside makespan
 
-[LocalMetadata](../../engine/internal/runrecord/metadata.go#L123) records Go version, `debug.ReadBuildInfo`, executable
+[LocalMetadata](../../engine/internal/runrecord/metadata.go#L37) records Go version, `debug.ReadBuildInfo`, executable
 SHA-256 when readable, build VCS stamp/dirty flag when present, and separately
 observed checkout revision/dirty state. The Git commands share a two-second
 context budget. Build and current checkout information are separate because a
@@ -267,7 +269,7 @@ observations, not continuous tracking or pinned-model guarantees. Server
 parallelism/settings and GPU hardware identity remain unavailable. No probe
 loads/unloads a model or changes server configuration.
 
-[Fingerprint](../../engine/internal/runrecord/metadata.go#L49) then builds canonical input identity from loaded data:
+[Fingerprint](../../engine/internal/runrecord/fingerprint.go#L43) then builds canonical input identity from loaded data:
 
 - Documents are sorted by ID on a copied slice; topic order is preserved.
 - Each source gets a normalized-text SHA-256 using `lexical.NormalizeText`.
@@ -278,7 +280,7 @@ loads/unloads a model or changes server configuration.
 - Original byte total and topics-file hash remain null when unavailable, as with
   programmatic datasets that did not come through `Load`.
 
-The private [hash](../../engine/internal/runrecord/metadata.go#L44) and [hashJSON](../../engine/internal/runrecord/metadata.go#L45) helpers hash bytes and
+The private [hash](../../engine/internal/runrecord/fingerprint.go#L37) and [hashJSON](../../engine/internal/runrecord/fingerprint.go#L39) helpers hash bytes and
 their JSON-encoded known structures. These are versioned implementation-defined
 inventories, not a general JSON canonicalization standard. Fingerprinting does
 normalization/hashing only; scheduled lexical features/chunk plans are not reused
@@ -288,7 +290,7 @@ from setup. Metadata absence is recorded without stopping otherwise valid work.
 
 `metrics.New(nil)` creates a fresh recorder with `time.Now` as its clock.
 An initial empty snapshot, resolved settings, identity, inputs, and metadata go
-to [Create](../../engine/internal/runrecord/record.go#L174). It creates the output parent if necessary, reserves a
+to [Create](../../engine/internal/runrecord/record.go#L29). It creates the output parent if necessary, reserves a
 unique `run-*` directory, assigns schema version 1 and the run ID, sets purpose
 `development`, and writes a manifest with workflow `running`, persistence
 `pending`, quality `not_evaluated`, and `run.json` as its only artifact path.
@@ -311,17 +313,17 @@ after the executor/topology/package walkthroughs.
 and `Classification`. These represent source data/provenance and validated
 document-to-topic routing; they are not scheduler state.
 
-[run.go](../../engine/internal/analysis/run.go) defines the shared domain/task/artifact contracts:
+The shared domain, task, and artifact contracts are grouped by source file.
 
-| Type | Meaning |
-| --- | --- |
-| `Generator` | `Generate(ctx, prompt, schema) (string, error)` inference seam |
-| `Summary` | Source/entity ID and text, reused for chunks, groups, documents, topics |
-| `TopicTerms` | Topic ID and important-term weights |
-| `LexicalReport` | Algorithm identifier, per-topic terms, merged findings, retained duplicate candidates |
-| `TaskOutput` | Typed union of possible task outputs |
-| `InferenceSettings` | Recorded endpoint/model/context/output-limit/timeout values |
-| `Result` | Schema-2 domain artifact, final findings, all published task outputs, execution descriptors |
+| Source | Type | Meaning |
+| --- | --- | --- |
+| [inference.go](../../engine/internal/analysis/inference.go) | `Generator` | `Generate(ctx, prompt, schema) (string, error)` inference seam |
+| [result.go](../../engine/internal/analysis/result.go) | `Summary` | Source/entity ID and text, reused for chunks, groups, documents, topics |
+| [result.go](../../engine/internal/analysis/result.go) | `TopicTerms` | Topic ID and important-term weights |
+| [result.go](../../engine/internal/analysis/result.go) | `LexicalReport` | Algorithm identifier, per-topic terms, merged findings, retained duplicate candidates |
+| [tasks.go](../../engine/internal/analysis/tasks.go) | `TaskOutput` | Typed union of possible task outputs |
+| [inference.go](../../engine/internal/analysis/inference.go) | `InferenceSettings` | Recorded endpoint/model/context/output-limit/timeout values |
+| [result.go](../../engine/internal/analysis/result.go) | `Result` | Schema-2 domain artifact, final findings, all published task outputs, execution descriptors |
 
 `TaskOutput` fields are `Prepared`, `Plan`, `Assignment`, `Membership`, `Summary`,
 `Corpus`, `Vector`, `Pairs`, `Terms`, `Lexical`, and `Report`. For example,
@@ -340,15 +342,15 @@ compile-time payload types. Runtime task communication uses Go values, not JSON.
 
 ### 3.2 Scheduler contracts in workflow
 
-[Task](../../engine/internal/workflow/sequential.go#L33) declares `ID`, `DependsOn`, `Resource`, `Run`, and optional
+[Task](../../engine/internal/workflow/task.go#L25) declares `ID`, `DependsOn`, `Resource`, `Run`, and optional
 `Expand`. `Run` receives a context and a dependency-only map. `Expand` receives
 the successful output and returns a complete batch of new task definitions.
 It cannot replace existing IDs or rely on unregistered future tasks.
 
-[Results](../../engine/internal/workflow/sequential.go#L28) is a map from completed task IDs to typed values.
-[Descriptor](../../engine/internal/workflow/sequential.go#L42) contains only ID, copied dependencies, and resource:
+[Results](../../engine/internal/workflow/task.go#L20) is a map from completed task IDs to typed values.
+[Descriptor](../../engine/internal/workflow/task.go#L34) contains only ID, copied dependencies, and resource:
 it is safe to serialize, unlike a task with function fields.
-[Describe](../../engine/internal/workflow/sequential.go#L49) defaults an omitted resource to `cpu` in the descriptor
+[Describe](../../engine/internal/workflow/task.go#L41) defaults an omitted resource to `cpu` in the descriptor
 and copies the dependency slice.
 
 Resource strings are `cpu`, `inference`, and `coordination`. They describe
@@ -374,9 +376,9 @@ and group lists are explicitly copied where new owned collections are needed.
 
 ## 4. From the shared graph to an executor and policy
 
-[`RunConfigured`](../../engine/internal/analysis/run.go#L101) validates the
+[`RunConfigured`](../../engine/internal/analysis/run.go#L27) validates the
 configuration and dataset, copies and sorts documents, and builds the initial
-registered graph through [`buildInitialTasks`](../../engine/internal/analysis/run.go).
+registered graph through [`buildInitialTasks`](../../engine/internal/analysis/tasks.go).
 The `Topology` value chooses the task shape: [T1](topology-t1.md) registers direct
 document and topic summaries; [T2](topology-t2.md) expands exact source chunks
 and bounded reduction trees. Both use the CPU branch in the next section.
@@ -388,12 +390,12 @@ selects the executor by `Executor`:
 
 | CLI value | Code entry | Detailed walkthrough |
 | --- | --- | --- |
-| `sequential` | [`Execute`](../../engine/internal/workflow/sequential.go#L126) | [Sequential reference](sequential.md) |
-| `masterWorker` | [`ExecutePoolWithPolicy`](../../engine/internal/workflow/pool.go#L19) | [Persistent pool](persistent-pool.md) |
+| `sequential` | [`Execute`](../../engine/internal/workflow/sequential.go#L18) | [Sequential reference](sequential.md) |
+| `masterWorker` | [`ExecutePoolWithPolicy`](../../engine/internal/workflow/pool.go#L14) | [Persistent pool](persistent-pool.md) |
 | `forkJoin` | [`ExecuteForkJoinWithPolicy`](../../engine/internal/workflow/forkjoin.go#L69) | [Fixed fork-join](fixed-fork-join.md) |
 | `mapReducer` | [`ExecuteMapReduceWithPolicy`](../../engine/internal/workflow/mapreduce.go#L51) | [MapReduce](map-reduce.md) |
 
-All three concurrent executors use the shared [`ReadyPolicy`](../../engine/internal/workflow/priority.go#L49)
+All three concurrent executors use the shared [`ReadyPolicy`](../../engine/internal/workflow/priority.go#L65)
 selector after applying their own eligibility limits. Read [FIFO](fifo.md) for
 oldest admissible ready work or [critical path](critical-path.md) for frozen-cost
 rank selection. Sequential accepts `fifo` in configuration but follows its own
@@ -404,8 +406,9 @@ expansion, publication, cancellation and metrics in detail.
 
 ## 5. Shared CPU branch: lexical analysis package by package
 
-The graph builder is [cpu.go](../../engine/internal/analysis/cpu.go), while algorithms and their configurations live in
-[features.go](../../engine/internal/lexical/features.go) and [pairs.go](../../engine/internal/lexical/pairs.go). Both T1 and T2 use the same full prepared source
+[cpu.go](../../engine/internal/analysis/cpu.go) builds the graph. The algorithms live in
+[features.go](../../engine/internal/lexical/features.go) and [pairs.go](../../engine/internal/lexical/pairs.go),
+with shared settings in [config.go](../../engine/internal/lexical/config.go). Both T1 and T2 use the same full prepared source
 corpus here. T2 classification excerpts and chunk summaries never replace the
 sources used for TF-IDF or pair comparisons.
 
@@ -460,7 +463,7 @@ weights slice, not NaN or a division-by-zero result.
 
 ### 5.4 Plan all unordered pairs into deterministic batches
 
-[PairBatches](../../engine/internal/lexical/pairs.go#L59) visits canonically sorted IDs using `i < j`, yielding every
+[PairBatches](../../engine/internal/lexical/pairs.go#L32) visits canonically sorted IDs using `i < j`, yielding every
 unordered pair once, never self-pairs. It groups them consecutively by configured
 batch size and retains a shorter final batch if necessary. This is materialized
 planning, not lazy pair streaming; it requires `O(D^2)` pair storage overall.
@@ -472,7 +475,7 @@ the provided dependency map; workers are not expected to mutate a global index.
 
 ### 5.5 Compute cosine, counts, and bounded local candidates
 
-[Compare](../../engine/internal/lexical/pairs.go#L93) visits the batch's pairs, rejects missing required vectors,
+[Compare](../../engine/internal/lexical/pairs.go#L66) visits the batch's pairs, rejects missing required vectors,
 and calls [Cosine](../../engine/internal/lexical/features.go#L142). Cosine is a two-pointer sparse merge dot product
 because weights are lexicographically sorted and L2-normalized. Empty vectors
 score zero. The result is clamped to `[0,1]` for floating-point excursions.
@@ -485,13 +488,13 @@ For every compared pair:
 - Independently, if score is `>= duplicate_threshold`, increment exact
   `DuplicateCount`.
 
-[rankPairs](../../engine/internal/lexical/pairs.go#L78) sorts by descending score, then left document ID, then right
+[rankPairs](../../engine/internal/lexical/pairs.go#L51) sorts by descending score, then left document ID, then right
 document ID. It establishes one stable tie rule in local batches and global merge.
 The local retained list contains overlap candidates only, not all scores.
 
 ### 5.6 Merge global overlap findings
 
-The `overlap` CPU task depends on every pair batch and calls [Merge](../../engine/internal/lexical/pairs.go#L129) in
+The `overlap` CPU task depends on every pair batch and calls [Merge](../../engine/internal/lexical/pairs.go#L102) in
 batch-ID order. Exact comparison/overlap/duplicate counts are summed. Retained
 local candidates are combined, ranked, and capped to global top K. Per-batch top K
 is sufficient to recover global top K under the same total ordering: any discarded
@@ -532,20 +535,20 @@ layers for every externally constructed `Vector` or `Corpus` value.
 
 ### 6.1 Serialize one task's source, not scheduler communication
 
-[generate](../../engine/internal/analysis/inference.go#L18) is the common domain prompt helper. It JSON-encodes the
+[generate](../../engine/internal/analysis/inference.go#L33) is the common domain prompt helper. It JSON-encodes the
 task-specific source object, starts with the instruction, appends a schema
 instruction when present, then appends a newline-delimited `SOURCE_JSON:` boundary
 and the source JSON. It invokes `Generator.Generate`, propagates errors, rejects
 blank output, and trims returned prose/JSON text.
 
 The fixed `PromptVersion` tracks domain instruction/schema semantics. The
-system-prompt hash comes from [SystemPromptSHA256](../../engine/internal/ollama/client.go#L27); version identifiers
+system-prompt hash comes from [SystemPromptSHA256](../../engine/internal/ollama/generate.go#L23); version identifiers
 are stored in run configuration. Future prompt changes must update the relevant
 version rather than treating changed logical work as a scheduler-only change.
 
 ### 6.2 Start a correlated request observation
 
-[Client.Generate](../../engine/internal/ollama/client.go#L59) receives the task context, hashes the fixed system
+[Client.Generate](../../engine/internal/ollama/generate.go#L28) receives the task context, hashes the fixed system
 instruction plus newline plus actual domain prompt, and calls
 `metrics.BeginRequest`. Deferred `End(requestError)` publishes the final accepted/
 error state on every ordinary return, including budget or request-encoding errors.
@@ -616,22 +619,26 @@ GPU utilization, or raw throughput corrected for all cache behavior.
 
 ## 7. Shared metrics: events, clocks, ownership, and aggregates
 
-Primary source: [recorder.go](../../engine/internal/metrics/recorder.go). This package is independent of every other project
+[recorder.go](../../engine/internal/metrics/recorder.go) owns the recorder and task timing.
+[request.go](../../engine/internal/metrics/request.go) tracks backend requests,
+[events.go](../../engine/internal/metrics/events.go) records scheduler events, and
+[snapshot.go](../../engine/internal/metrics/snapshot.go) copies and aggregates observations.
+This package is independent of every other project
 package. It stores observations only; it does not schedule tasks, operate model
 admission, write run files, or infer domain task IDs.
 
 ### 7.1 Recorder state and context propagation
 
-[Recorder](../../engine/internal/metrics/recorder.go#L108) contains a mutex, clock, origin, started/finished flags,
+[Recorder](../../engine/internal/metrics/recorder.go#L42) contains a mutex, clock, origin, started/finished flags,
 registered task slice/index map, request slice/ID counter, terminal task ID,
 named milestone ID lists, final success/failure durations, and cancellation state.
-[New](../../engine/internal/metrics/recorder.go#L131) selects `time.Now` unless given an injectable clock. Clock reads
+[New](../../engine/internal/metrics/recorder.go#L65) selects `time.Now` unless given an injectable clock. Clock reads
 from collector operations are serialized, supporting deterministic tests and
 concurrent observations. One recorder belongs to one run, not a reusable
 multi-run global singleton.
 
-Private context-key types prevent accidental key collisions. [WithRecorder](../../engine/internal/metrics/recorder.go#L139)
-attaches the collector; [FromContext](../../engine/internal/metrics/recorder.go#L145) retrieves it or nil.
+Private context-key types prevent accidental key collisions. [WithRecorder](../../engine/internal/metrics/recorder.go#L73)
+attaches the collector; [FromContext](../../engine/internal/metrics/recorder.go#L79) retrieves it or nil.
 `StartTask` adds the task ID to the context used by `Run`; the model client inherits
 that context to correlate every generation call. Replacing it with a fresh
 background context inside a worker would lose cancellation/correlation.
@@ -663,7 +670,7 @@ origin-relative elapsed value and `number` creates an optional numeric pointer.
 
 ### 7.3 Request observation lifecycle
 
-[RequestObservation](../../engine/internal/metrics/recorder.go#L358) is local to one client call:
+[RequestObservation](../../engine/internal/metrics/request.go#L39) is local to one client call:
 
 1. `BeginRequest` allocates a monotonically increasing request ID, captures current
    task ID, request start, and prompt hash.
@@ -684,7 +691,7 @@ and are outside makespan; they are not counted as inference attempts.
 
 ### 7.4 Snapshot and aggregate semantics
 
-[Recorder.Snapshot](../../engine/internal/metrics/recorder.go#L424) locks the collector, copies task/request slices,
+[Recorder.Snapshot](../../engine/internal/metrics/snapshot.go#L46) locks the collector, copies task/request slices,
 dependency slices, optional values, and usage fields, then computes:
 
 - Registered/completed/failed/canceled task counts and the current failed-task ID.
@@ -696,7 +703,7 @@ dependency slices, optional values, and usage fields, then computes:
 - Per-backend-field observed sums and coverage counts.
 
 Requests are sorted by allocated ID in the snapshot even if concurrent
-calls finish in another order. [copyPointer](../../engine/internal/metrics/recorder.go#L672) and [copyUsage](../../engine/internal/metrics/recorder.go#L680)
+calls finish in another order. [copyPointer](../../engine/internal/metrics/snapshot.go#L187) and [copyUsage](../../engine/internal/metrics/snapshot.go#L195)
 ensure snapshots cannot mutate recorder state and published usage does not alias
 the client's decoded mutable values. Domain `TaskOutput` payloads follow a
 different convention: they are immutable by contract, not deeply cloned here.
@@ -772,7 +779,7 @@ semantic equivalence, or model quality. No sources are automatically removed.
 ### 8.3 Snapshot once and finalize the run
 
 Back in main, the CLI obtains the completed recorder snapshot and calls
-[Writer.Finalize](../../engine/internal/runrecord/record.go#L202) with the partial/complete result, workflow error,
+[Writer.Finalize](../../engine/internal/runrecord/record.go#L57) with the partial/complete result, workflow error,
 and measured setup duration. The writer is coordinator-owned and finalizable
 once; it is not a concurrent worker API.
 
@@ -798,7 +805,9 @@ record was saved, not that complete domain artifacts exist.
 
 ### 8.4 Manifest types and identity fields
 
-[record.go](../../engine/internal/runrecord/record.go) declares the configuration/lifecycle schema:
+[config.go](../../engine/internal/runrecord/config.go) defines the resolved settings.
+[manifest.go](../../engine/internal/runrecord/manifest.go) defines the persisted schema,
+and [record.go](../../engine/internal/runrecord/record.go) owns the writer lifecycle.
 
 | Structure | Holds |
 | --- | --- |
@@ -811,14 +820,14 @@ record was saved, not that complete domain artifacts exist.
 | `Manifest` | Schema version and all configuration/identity/environment/backend/outcome/metric/artifact sections |
 | `Writer` | Run directory, owned lifecycle record, finalization guard |
 
-[metadata.go](../../engine/internal/runrecord/metadata.go) declares `InputFile`, `Inputs`, `Software`, and `Environment` as
-described in startup. Optional pointers mean missing/not applicable rather than
+[fingerprint.go](../../engine/internal/runrecord/fingerprint.go) defines `InputFile` and `Inputs`.
+[metadata.go](../../engine/internal/runrecord/metadata.go) defines `Software` and `Environment`. Optional pointers mean missing/not applicable rather than
 invented zeros. Null declared server parallelism is distinct from an observed
 server value; neither is inferred from the client machine's environment.
 
 ### 8.5 Write manifest and domain artifacts
 
-[Writer.write](../../engine/internal/runrecord/record.go#L264) JSON-encodes the manifest with indentation, creates a
+[Writer.write](../../engine/internal/runrecord/record.go#L119) JSON-encodes the manifest with indentation, creates a
 temporary sibling `.run-*.tmp`, writes a trailing newline, syncs/closes the file,
 then renames it to `run.json`. Deferred cleanup removes the temporary path if
 still present. If replacement fails, the earlier running record can remain.
@@ -1001,8 +1010,21 @@ its source, rather than implying semantic model-quality evaluation.
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `main` | function | [line 21](../../engine/cmd/ai-workflows/main.go#L21) |
-| `run` | function | [line 30](../../engine/cmd/ai-workflows/main.go#L30) |
+| `main` | function | [line 10](../../engine/cmd/ai-workflows/main.go#L10) |
+
+### cmd/ai-workflows/run.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `run` | function | [line 21](../../engine/cmd/ai-workflows/run.go#L21) |
+
+### internal/analysis/config.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `WorkflowConfig` | type | [line 10](../../engine/internal/analysis/config.go#L10) |
+| `DefaultWorkflowConfig` | function | [line 23](../../engine/internal/analysis/config.go#L23) |
+| `WorkflowConfig.Validate` | method | [line 37](../../engine/internal/analysis/config.go#L37) |
 
 ### internal/analysis/cpu.go
 
@@ -1022,8 +1044,8 @@ its source, rather than implying semantic model-quality evaluation.
 | `Classification` | type | [line 54](../../engine/internal/analysis/dataset.go#L54) |
 | `DecodeJSON` | function | [line 60](../../engine/internal/analysis/dataset.go#L60) |
 | `Load` | function | [line 77](../../engine/internal/analysis/dataset.go#L77) |
-| `Dataset.Validate` | method | [line 115](../../engine/internal/analysis/dataset.go#L115) |
-| `Dataset.ValidateClassification` | method | [line 146](../../engine/internal/analysis/dataset.go#L146) |
+| `Dataset.Validate` | method | [line 120](../../engine/internal/analysis/dataset.go#L120) |
+| `Dataset.ValidateClassification` | method | [line 151](../../engine/internal/analysis/dataset.go#L151) |
 
 ### internal/analysis/forkjoin.go
 
@@ -1038,15 +1060,17 @@ its source, rather than implying semantic model-quality evaluation.
 | `reductionSubject` | type | [line 13](../../engine/internal/analysis/hierarchy.go#L13) |
 | `buildReductionTree` | function | [line 22](../../engine/internal/analysis/hierarchy.go#L22) |
 | `reductionTask` | function | [line 44](../../engine/internal/analysis/hierarchy.go#L44) |
-| `buildDocumentTasks` | function | [line 83](../../engine/internal/analysis/hierarchy.go#L83) |
+| `buildDocumentTasks` | function | [line 88](../../engine/internal/analysis/hierarchy.go#L88) |
 
 ### internal/analysis/inference.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `PromptVersion` | const | [line 14](../../engine/internal/analysis/inference.go#L14) |
-| `generate` | function | [line 18](../../engine/internal/analysis/inference.go#L18) |
-| `classificationTask` | function | [line 40](../../engine/internal/analysis/inference.go#L40) |
+| `Generator` | type | [line 13](../../engine/internal/analysis/inference.go#L13) |
+| `InferenceSettings` | type | [line 19](../../engine/internal/analysis/inference.go#L19) |
+| `PromptVersion` | const | [line 29](../../engine/internal/analysis/inference.go#L29) |
+| `generate` | function | [line 33](../../engine/internal/analysis/inference.go#L33) |
+| `classificationTask` | function | [line 55](../../engine/internal/analysis/inference.go#L55) |
 
 ### internal/analysis/mapreduce.go
 
@@ -1058,17 +1082,14 @@ its source, rather than implying semantic model-quality evaluation.
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `ChunkingVersion` | const | [line 12](../../engine/internal/analysis/planning.go#L12) |
-| `WorkflowConfig` | type | [line 16](../../engine/internal/analysis/planning.go#L16) |
-| `DefaultWorkflowConfig` | function | [line 29](../../engine/internal/analysis/planning.go#L29) |
-| `WorkflowConfig.Validate` | method | [line 34](../../engine/internal/analysis/planning.go#L34) |
-| `TextRange` | type | [line 76](../../engine/internal/analysis/planning.go#L76) |
-| `Chunk` | type | [line 82](../../engine/internal/analysis/planning.go#L82) |
-| `ClassificationSource` | type | [line 90](../../engine/internal/analysis/planning.go#L90) |
-| `DocumentPlan` | type | [line 99](../../engine/internal/analysis/planning.go#L99) |
-| `planDocument` | function | [line 108](../../engine/internal/analysis/planning.go#L108) |
-| `classificationSource` | function | [line 139](../../engine/internal/analysis/planning.go#L139) |
-| `sourceWindow` | function | [line 163](../../engine/internal/analysis/planning.go#L163) |
+| `ChunkingVersion` | const | [line 11](../../engine/internal/analysis/planning.go#L11) |
+| `TextRange` | type | [line 14](../../engine/internal/analysis/planning.go#L14) |
+| `Chunk` | type | [line 20](../../engine/internal/analysis/planning.go#L20) |
+| `ClassificationSource` | type | [line 28](../../engine/internal/analysis/planning.go#L28) |
+| `DocumentPlan` | type | [line 37](../../engine/internal/analysis/planning.go#L37) |
+| `planDocument` | function | [line 46](../../engine/internal/analysis/planning.go#L46) |
+| `classificationSource` | function | [line 81](../../engine/internal/analysis/planning.go#L81) |
+| `sourceWindow` | function | [line 105](../../engine/internal/analysis/planning.go#L105) |
 
 ### internal/analysis/priority.go
 
@@ -1076,8 +1097,8 @@ its source, rather than implying semantic model-quality evaluation.
 | --- | --- | --- |
 | `CostProfile` | type | [line 13](../../engine/internal/analysis/priority.go#L13) |
 | `LoadCostProfile` | function | [line 22](../../engine/internal/analysis/priority.go#L22) |
-| `CostProfile.Validate` | method | [line 43](../../engine/internal/analysis/priority.go#L43) |
-| `priorityForecast` | function | [line 52](../../engine/internal/analysis/priority.go#L52) |
+| `CostProfile.Validate` | method | [line 48](../../engine/internal/analysis/priority.go#L48) |
+| `priorityForecast` | function | [line 57](../../engine/internal/analysis/priority.go#L57) |
 
 ### internal/analysis/report.go
 
@@ -1087,23 +1108,22 @@ its source, rather than implying semantic model-quality evaluation.
 | `renderReport` | function | [line 23](../../engine/internal/analysis/report.go#L23) |
 | `writePairs` | function | [line 53](../../engine/internal/analysis/report.go#L53) |
 
+### internal/analysis/result.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `Summary` | type | [line 9](../../engine/internal/analysis/result.go#L9) |
+| `TopicTerms` | type | [line 15](../../engine/internal/analysis/result.go#L15) |
+| `LexicalReport` | type | [line 21](../../engine/internal/analysis/result.go#L21) |
+| `Result` | type | [line 30](../../engine/internal/analysis/result.go#L30) |
+
 ### internal/analysis/run.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `Generator` | type | [line 16](../../engine/internal/analysis/run.go#L16) |
-| `Summary` | type | [line 21](../../engine/internal/analysis/run.go#L21) |
-| `TopicTerms` | type | [line 27](../../engine/internal/analysis/run.go#L27) |
-| `LexicalReport` | type | [line 33](../../engine/internal/analysis/run.go#L33) |
-| `TaskOutput` | type | [line 43](../../engine/internal/analysis/run.go#L43) |
-| `InferenceSettings` | type | [line 59](../../engine/internal/analysis/run.go#L59) |
-| `Result` | type | [line 69](../../engine/internal/analysis/run.go#L69) |
-| `task` | type | [line 85](../../engine/internal/analysis/run.go#L85) |
-| `inputs` | type | [line 86](../../engine/internal/analysis/run.go#L86) |
-| `Run` | function | [line 89](../../engine/internal/analysis/run.go#L89) |
-| `RunWithConfig` | function | [line 94](../../engine/internal/analysis/run.go#L94) |
-| `RunConfigured` | function | [line 101](../../engine/internal/analysis/run.go#L101) |
-| `buildInitialTasks` | function | [line 176](../../engine/internal/analysis/run.go#L176) |
+| `Run` | function | [line 15](../../engine/internal/analysis/run.go#L15) |
+| `RunWithConfig` | function | [line 20](../../engine/internal/analysis/run.go#L20) |
+| `RunConfigured` | function | [line 27](../../engine/internal/analysis/run.go#L27) |
 
 ### internal/analysis/save.go
 
@@ -1114,12 +1134,29 @@ its source, rather than implying semantic model-quality evaluation.
 | `SaveTo` | function | [line 38](../../engine/internal/analysis/save.go#L38) |
 | `writeArtifact` | function | [line 55](../../engine/internal/analysis/save.go#L55) |
 
+### internal/analysis/tasks.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `TaskOutput` | type | [line 13](../../engine/internal/analysis/tasks.go#L13) |
+| `task` | type | [line 28](../../engine/internal/analysis/tasks.go#L28) |
+| `inputs` | type | [line 30](../../engine/internal/analysis/tasks.go#L30) |
+| `buildInitialTasks` | function | [line 34](../../engine/internal/analysis/tasks.go#L34) |
+
 ### internal/analysis/topic.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
 | `buildTopicTasks` | function | [line 13](../../engine/internal/analysis/topic.go#L13) |
-| `groupDocuments` | function | [line 90](../../engine/internal/analysis/topic.go#L90) |
+| `groupDocuments` | function | [line 119](../../engine/internal/analysis/topic.go#L119) |
+
+### internal/lexical/config.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `Config` | type | [line 10](../../engine/internal/lexical/config.go#L10) |
+| `DefaultConfig` | function | [line 19](../../engine/internal/lexical/config.go#L19) |
+| `Config.Validate` | method | [line 24](../../engine/internal/lexical/config.go#L24) |
 
 ### internal/lexical/features.go
 
@@ -1132,7 +1169,7 @@ its source, rather than implying semantic model-quality evaluation.
 | `Corpus` | type | [line 33](../../engine/internal/lexical/features.go#L33) |
 | `Weight` | type | [line 39](../../engine/internal/lexical/features.go#L39) |
 | `Vector` | type | [line 46](../../engine/internal/lexical/features.go#L46) |
-| `stopWords` | var | [line 52](../../engine/internal/lexical/features.go#L52) |
+| `stopWords` | var initializer | [line 52](../../engine/internal/lexical/features.go#L52) |
 | `Prepare` | function | [line 64](../../engine/internal/lexical/features.go#L64) |
 | `Statistics` | function | [line 97](../../engine/internal/lexical/features.go#L97) |
 | `BuildVector` | function | [line 112](../../engine/internal/lexical/features.go#L112) |
@@ -1143,82 +1180,99 @@ its source, rather than implying semantic model-quality evaluation.
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `Config` | type | [line 12](../../engine/internal/lexical/pairs.go#L12) |
-| `DefaultConfig` | function | [line 21](../../engine/internal/lexical/pairs.go#L21) |
-| `Config.Validate` | method | [line 26](../../engine/internal/lexical/pairs.go#L26) |
-| `Pair` | type | [line 37](../../engine/internal/lexical/pairs.go#L37) |
-| `PairScore` | type | [line 43](../../engine/internal/lexical/pairs.go#L43) |
-| `PairBatch` | type | [line 50](../../engine/internal/lexical/pairs.go#L50) |
-| `PairBatches` | function | [line 59](../../engine/internal/lexical/pairs.go#L59) |
-| `rankPairs` | function | [line 78](../../engine/internal/lexical/pairs.go#L78) |
-| `Compare` | function | [line 93](../../engine/internal/lexical/pairs.go#L93) |
-| `Merge` | function | [line 129](../../engine/internal/lexical/pairs.go#L129) |
+| `Pair` | type | [line 10](../../engine/internal/lexical/pairs.go#L10) |
+| `PairScore` | type | [line 16](../../engine/internal/lexical/pairs.go#L16) |
+| `PairBatch` | type | [line 23](../../engine/internal/lexical/pairs.go#L23) |
+| `PairBatches` | function | [line 32](../../engine/internal/lexical/pairs.go#L32) |
+| `rankPairs` | function | [line 51](../../engine/internal/lexical/pairs.go#L51) |
+| `Compare` | function | [line 66](../../engine/internal/lexical/pairs.go#L66) |
+| `Merge` | function | [line 102](../../engine/internal/lexical/pairs.go#L102) |
+
+### internal/metrics/events.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `RankUpdate` | type | [line 9](../../engine/internal/metrics/events.go#L9) |
+| `copyRanks` | function | [line 15](../../engine/internal/metrics/events.go#L15) |
+| `Recorder.Priorities` | method | [line 23](../../engine/internal/metrics/events.go#L23) |
+| `ScopeEvent` | type | [line 33](../../engine/internal/metrics/events.go#L33) |
+| `RegionEvent` | type | [line 44](../../engine/internal/metrics/events.go#L44) |
+| `StageEvent` | type | [line 48](../../engine/internal/metrics/events.go#L48) |
+| `ShuffleGroup` | type | [line 56](../../engine/internal/metrics/events.go#L56) |
+| `ShuffleEvent` | type | [line 63](../../engine/internal/metrics/events.go#L63) |
+| `Recorder.Placement` | method | [line 72](../../engine/internal/metrics/events.go#L72) |
+| `Recorder.RegionStart` | method | [line 85](../../engine/internal/metrics/events.go#L85) |
+| `Recorder.RegionEnd` | method | [line 95](../../engine/internal/metrics/events.go#L95) |
+| `Recorder.Joined` | method | [line 121](../../engine/internal/metrics/events.go#L121) |
+| `Recorder.MapKey` | method | [line 131](../../engine/internal/metrics/events.go#L131) |
+| `Recorder.TaskStage` | method | [line 144](../../engine/internal/metrics/events.go#L144) |
+| `Recorder.StageStart` | method | [line 156](../../engine/internal/metrics/events.go#L156) |
+| `Recorder.StageEnd` | method | [line 177](../../engine/internal/metrics/events.go#L177) |
+| `Recorder.Shuffled` | method | [line 203](../../engine/internal/metrics/events.go#L203) |
 
 ### internal/metrics/recorder.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `contextKey` | type | [line 14](../../engine/internal/metrics/recorder.go#L14) |
-| `taskKey` | type | [line 15](../../engine/internal/metrics/recorder.go#L15) |
-| `Task` | type | [line 19](../../engine/internal/metrics/recorder.go#L19) |
-| `BackendUsage` | type | [line 42](../../engine/internal/metrics/recorder.go#L42) |
-| `Request` | type | [line 54](../../engine/internal/metrics/recorder.go#L54) |
-| `Aggregate` | type | [line 71](../../engine/internal/metrics/recorder.go#L71) |
-| `Snapshot` | type | [line 79](../../engine/internal/metrics/recorder.go#L79) |
-| `Recorder` | type | [line 108](../../engine/internal/metrics/recorder.go#L108) |
-| `New` | function | [line 131](../../engine/internal/metrics/recorder.go#L131) |
-| `WithRecorder` | function | [line 139](../../engine/internal/metrics/recorder.go#L139) |
-| `FromContext` | function | [line 145](../../engine/internal/metrics/recorder.go#L145) |
-| `Recorder.Begin` | method | [line 151](../../engine/internal/metrics/recorder.go#L151) |
-| `Recorder.Configure` | method | [line 166](../../engine/internal/metrics/recorder.go#L166) |
-| `Recorder.offset` | method | [line 179](../../engine/internal/metrics/recorder.go#L179) |
-| `number` | function | [line 180](../../engine/internal/metrics/recorder.go#L180) |
-| `Recorder.Register` | method | [line 183](../../engine/internal/metrics/recorder.go#L183) |
-| `StartTask` | function | [line 195](../../engine/internal/metrics/recorder.go#L195) |
-| `Recorder.Ready` | method | [line 209](../../engine/internal/metrics/recorder.go#L209) |
-| `Recorder.Capacity` | method | [line 225](../../engine/internal/metrics/recorder.go#L225) |
-| `Recorder.Dispatch` | method | [line 251](../../engine/internal/metrics/recorder.go#L251) |
-| `StartWorkerTask` | function | [line 263](../../engine/internal/metrics/recorder.go#L263) |
-| `RunFinished` | function | [line 277](../../engine/internal/metrics/recorder.go#L277) |
-| `TaskFinished` | function | [line 296](../../engine/internal/metrics/recorder.go#L296) |
-| `Recorder.Finish` | method | [line 321](../../engine/internal/metrics/recorder.go#L321) |
-| `RequestObservation` | type | [line 358](../../engine/internal/metrics/recorder.go#L358) |
-| `BeginRequest` | function | [line 366](../../engine/internal/metrics/recorder.go#L366) |
-| `RequestObservation.Attempt` | method | [line 382](../../engine/internal/metrics/recorder.go#L382) |
-| `RequestObservation.Response` | method | [line 394](../../engine/internal/metrics/recorder.go#L394) |
-| `RequestObservation.Usage` | method | [line 397](../../engine/internal/metrics/recorder.go#L397) |
-| `RequestObservation.End` | method | [line 400](../../engine/internal/metrics/recorder.go#L400) |
-| `Recorder.Snapshot` | method | [line 424](../../engine/internal/metrics/recorder.go#L424) |
-| `RankUpdate` | type | [line 552](../../engine/internal/metrics/recorder.go#L552) |
-| `copyRanks` | function | [line 558](../../engine/internal/metrics/recorder.go#L558) |
-| `Recorder.Priorities` | method | [line 565](../../engine/internal/metrics/recorder.go#L565) |
-| `ScopeEvent` | type | [line 575](../../engine/internal/metrics/recorder.go#L575) |
-| `RegionEvent` | type | [line 586](../../engine/internal/metrics/recorder.go#L586) |
-| `StageEvent` | type | [line 590](../../engine/internal/metrics/recorder.go#L590) |
-| `ShuffleGroup` | type | [line 598](../../engine/internal/metrics/recorder.go#L598) |
-| `ShuffleEvent` | type | [line 605](../../engine/internal/metrics/recorder.go#L605) |
-| `Recorder.Placement` | method | [line 614](../../engine/internal/metrics/recorder.go#L614) |
-| `Recorder.RegionStart` | method | [line 627](../../engine/internal/metrics/recorder.go#L627) |
-| `Recorder.RegionEnd` | method | [line 637](../../engine/internal/metrics/recorder.go#L637) |
-| `Recorder.Joined` | method | [line 663](../../engine/internal/metrics/recorder.go#L663) |
-| `copyPointer` | function | [line 672](../../engine/internal/metrics/recorder.go#L672) |
-| `copyUsage` | function | [line 680](../../engine/internal/metrics/recorder.go#L680) |
-| `Recorder.MapKey` | method | [line 692](../../engine/internal/metrics/recorder.go#L692) |
-| `Recorder.TaskStage` | method | [line 705](../../engine/internal/metrics/recorder.go#L705) |
-| `Recorder.StageStart` | method | [line 717](../../engine/internal/metrics/recorder.go#L717) |
-| `Recorder.StageEnd` | method | [line 727](../../engine/internal/metrics/recorder.go#L727) |
-| `Recorder.Shuffled` | method | [line 753](../../engine/internal/metrics/recorder.go#L753) |
+| `contextKey` | type | [line 12](../../engine/internal/metrics/recorder.go#L12) |
+| `taskKey` | type | [line 14](../../engine/internal/metrics/recorder.go#L14) |
+| `Task` | type | [line 18](../../engine/internal/metrics/recorder.go#L18) |
+| `Recorder` | type | [line 42](../../engine/internal/metrics/recorder.go#L42) |
+| `New` | function | [line 65](../../engine/internal/metrics/recorder.go#L65) |
+| `WithRecorder` | function | [line 73](../../engine/internal/metrics/recorder.go#L73) |
+| `FromContext` | function | [line 79](../../engine/internal/metrics/recorder.go#L79) |
+| `Recorder.Begin` | method | [line 85](../../engine/internal/metrics/recorder.go#L85) |
+| `Recorder.Configure` | method | [line 100](../../engine/internal/metrics/recorder.go#L100) |
+| `Recorder.offset` | method | [line 113](../../engine/internal/metrics/recorder.go#L113) |
+| `number` | function | [line 115](../../engine/internal/metrics/recorder.go#L115) |
+| `Recorder.Register` | method | [line 118](../../engine/internal/metrics/recorder.go#L118) |
+| `StartTask` | function | [line 136](../../engine/internal/metrics/recorder.go#L136) |
+| `Recorder.Ready` | method | [line 150](../../engine/internal/metrics/recorder.go#L150) |
+| `Recorder.Capacity` | method | [line 166](../../engine/internal/metrics/recorder.go#L166) |
+| `Recorder.Dispatch` | method | [line 192](../../engine/internal/metrics/recorder.go#L192) |
+| `StartWorkerTask` | function | [line 204](../../engine/internal/metrics/recorder.go#L204) |
+| `RunFinished` | function | [line 218](../../engine/internal/metrics/recorder.go#L218) |
+| `TaskFinished` | function | [line 237](../../engine/internal/metrics/recorder.go#L237) |
+| `Recorder.Finish` | method | [line 262](../../engine/internal/metrics/recorder.go#L262) |
+
+### internal/metrics/request.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `BackendUsage` | type | [line 10](../../engine/internal/metrics/request.go#L10) |
+| `Request` | type | [line 22](../../engine/internal/metrics/request.go#L22) |
+| `RequestObservation` | type | [line 39](../../engine/internal/metrics/request.go#L39) |
+| `BeginRequest` | function | [line 47](../../engine/internal/metrics/request.go#L47) |
+| `RequestObservation.Attempt` | method | [line 68](../../engine/internal/metrics/request.go#L68) |
+| `RequestObservation.Response` | method | [line 80](../../engine/internal/metrics/request.go#L80) |
+| `RequestObservation.Usage` | method | [line 83](../../engine/internal/metrics/request.go#L83) |
+| `RequestObservation.End` | method | [line 86](../../engine/internal/metrics/request.go#L86) |
+
+### internal/metrics/snapshot.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `Aggregate` | type | [line 10](../../engine/internal/metrics/snapshot.go#L10) |
+| `Snapshot` | type | [line 18](../../engine/internal/metrics/snapshot.go#L18) |
+| `Recorder.Snapshot` | method | [line 46](../../engine/internal/metrics/snapshot.go#L46) |
+| `copyPointer` | function | [line 187](../../engine/internal/metrics/snapshot.go#L187) |
+| `copyUsage` | function | [line 195](../../engine/internal/metrics/snapshot.go#L195) |
 
 ### internal/ollama/client.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `TemplateReserve` | const | [line 22](../../engine/internal/ollama/client.go#L22) |
-| `systemPrompt` | const | [line 24](../../engine/internal/ollama/client.go#L24) |
-| `SystemPromptSHA256` | function | [line 27](../../engine/internal/ollama/client.go#L27) |
-| `Client` | type | [line 31](../../engine/internal/ollama/client.go#L31) |
-| `New` | function | [line 41](../../engine/internal/ollama/client.go#L41) |
-| `Client.Generate` | method | [line 59](../../engine/internal/ollama/client.go#L59) |
+| `Client` | type | [line 15](../../engine/internal/ollama/client.go#L15) |
+| `New` | function | [line 25](../../engine/internal/ollama/client.go#L25) |
+
+### internal/ollama/generate.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `TemplateReserve` | const | [line 18](../../engine/internal/ollama/generate.go#L18) |
+| `systemPrompt` | const | [line 20](../../engine/internal/ollama/generate.go#L20) |
+| `SystemPromptSHA256` | function | [line 23](../../engine/internal/ollama/generate.go#L23) |
+| `Client.Generate` | method | [line 28](../../engine/internal/ollama/generate.go#L28) |
 
 ### internal/ollama/metadata.go
 
@@ -1229,35 +1283,56 @@ its source, rather than implying semantic model-quality evaluation.
 | `canonicalTag` | function | [line 42](../../engine/internal/ollama/metadata.go#L42) |
 | `Client.Metadata` | method | [line 52](../../engine/internal/ollama/metadata.go#L52) |
 
+### internal/runrecord/config.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `Config` | type | [line 14](../../engine/internal/runrecord/config.go#L14) |
+| `FixedConfig` | type | [line 32](../../engine/internal/runrecord/config.go#L32) |
+| `Resolve` | function | [line 56](../../engine/internal/runrecord/config.go#L56) |
+
+### internal/runrecord/fingerprint.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `InputFile` | type | [line 13](../../engine/internal/runrecord/fingerprint.go#L13) |
+| `Inputs` | type | [line 24](../../engine/internal/runrecord/fingerprint.go#L24) |
+| `hash` | function | [line 37](../../engine/internal/runrecord/fingerprint.go#L37) |
+| `hashJSON` | function | [line 39](../../engine/internal/runrecord/fingerprint.go#L39) |
+| `Fingerprint` | function | [line 43](../../engine/internal/runrecord/fingerprint.go#L43) |
+
+### internal/runrecord/manifest.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `Identity` | type | [line 10](../../engine/internal/runrecord/manifest.go#L10) |
+| `Outcome` | type | [line 21](../../engine/internal/runrecord/manifest.go#L21) |
+| `Artifacts` | type | [line 29](../../engine/internal/runrecord/manifest.go#L29) |
+| `Measurements` | type | [line 35](../../engine/internal/runrecord/manifest.go#L35) |
+| `Manifest` | type | [line 46](../../engine/internal/runrecord/manifest.go#L46) |
+
 ### internal/runrecord/metadata.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `InputFile` | type | [line 20](../../engine/internal/runrecord/metadata.go#L20) |
-| `Inputs` | type | [line 31](../../engine/internal/runrecord/metadata.go#L31) |
-| `hash` | function | [line 44](../../engine/internal/runrecord/metadata.go#L44) |
-| `hashJSON` | function | [line 45](../../engine/internal/runrecord/metadata.go#L45) |
-| `Fingerprint` | function | [line 49](../../engine/internal/runrecord/metadata.go#L49) |
-| `Software` | type | [line 99](../../engine/internal/runrecord/metadata.go#L99) |
-| `Environment` | type | [line 110](../../engine/internal/runrecord/metadata.go#L110) |
-| `LocalMetadata` | function | [line 123](../../engine/internal/runrecord/metadata.go#L123) |
+| `Software` | type | [line 13](../../engine/internal/runrecord/metadata.go#L13) |
+| `Environment` | type | [line 24](../../engine/internal/runrecord/metadata.go#L24) |
+| `LocalMetadata` | function | [line 37](../../engine/internal/runrecord/metadata.go#L37) |
 
 ### internal/runrecord/record.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `Config` | type | [line 23](../../engine/internal/runrecord/record.go#L23) |
-| `FixedConfig` | type | [line 41](../../engine/internal/runrecord/record.go#L41) |
-| `Resolve` | function | [line 65](../../engine/internal/runrecord/record.go#L65) |
-| `Identity` | type | [line 115](../../engine/internal/runrecord/record.go#L115) |
-| `Outcome` | type | [line 126](../../engine/internal/runrecord/record.go#L126) |
-| `Artifacts` | type | [line 134](../../engine/internal/runrecord/record.go#L134) |
-| `Measurements` | type | [line 140](../../engine/internal/runrecord/record.go#L140) |
-| `Manifest` | type | [line 151](../../engine/internal/runrecord/record.go#L151) |
-| `Writer` | type | [line 166](../../engine/internal/runrecord/record.go#L166) |
-| `Create` | function | [line 174](../../engine/internal/runrecord/record.go#L174) |
-| `Writer.Finalize` | method | [line 202](../../engine/internal/runrecord/record.go#L202) |
-| `Writer.write` | method | [line 264](../../engine/internal/runrecord/record.go#L264) |
+| `Writer` | type | [line 21](../../engine/internal/runrecord/record.go#L21) |
+| `Create` | function | [line 29](../../engine/internal/runrecord/record.go#L29) |
+| `Writer.Finalize` | method | [line 57](../../engine/internal/runrecord/record.go#L57) |
+| `Writer.write` | method | [line 119](../../engine/internal/runrecord/record.go#L119) |
+
+### internal/workflow/concurrent.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `executeConcurrent` | function | [line 13](../../engine/internal/workflow/concurrent.go#L13) |
 
 ### internal/workflow/forkjoin.go
 
@@ -1268,6 +1343,14 @@ its source, rather than implying semantic model-quality evaluation.
 | `assignPartitions` | function | [line 26](../../engine/internal/workflow/forkjoin.go#L26) |
 | `ExecuteForkJoin` | function | [line 62](../../engine/internal/workflow/forkjoin.go#L62) |
 | `ExecuteForkJoinWithPolicy` | function | [line 69](../../engine/internal/workflow/forkjoin.go#L69) |
+
+### internal/workflow/graph.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `Order` | function | [line 11](../../engine/internal/workflow/graph.go#L11) |
+| `expandTasks` | function | [line 73](../../engine/internal/workflow/graph.go#L73) |
+| `dependencyInputs` | function | [line 96](../../engine/internal/workflow/graph.go#L96) |
 
 ### internal/workflow/mapreduce.go
 
@@ -1293,10 +1376,8 @@ its source, rather than implying semantic model-quality evaluation.
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `ExecutePool` | function | [line 13](../../engine/internal/workflow/pool.go#L13) |
-| `ExecutePoolWithPolicy` | function | [line 19](../../engine/internal/workflow/pool.go#L19) |
-| `executeConcurrent` | function | [line 26](../../engine/internal/workflow/pool.go#L26) |
-| `expandTasks` | function | [line 224](../../engine/internal/workflow/pool.go#L224) |
+| `ExecutePool` | function | [line 8](../../engine/internal/workflow/pool.go#L8) |
+| `ExecutePoolWithPolicy` | function | [line 14](../../engine/internal/workflow/pool.go#L14) |
 
 ### internal/workflow/priority.go
 
@@ -1304,42 +1385,45 @@ its source, rather than implying semantic model-quality evaluation.
 | --- | --- | --- |
 | `Costs` | type | [line 13](../../engine/internal/workflow/priority.go#L13) |
 | `Costs.Families` | method | [line 31](../../engine/internal/workflow/priority.go#L31) |
-| `Costs.Validate` | method | [line 37](../../engine/internal/workflow/priority.go#L37) |
-| `ReadyPolicy` | type | [line 49](../../engine/internal/workflow/priority.go#L49) |
-| `PoolPolicy` | type | [line 57](../../engine/internal/workflow/priority.go#L57) |
-| `readyPolicy` | type | [line 61](../../engine/internal/workflow/priority.go#L61) |
-| `newReadyPolicy` | function | [line 67](../../engine/internal/workflow/priority.go#L67) |
-| `readyPolicy.update` | method | [line 81](../../engine/internal/workflow/priority.go#L81) |
-| `readyPolicy.choose` | method | [line 99](../../engine/internal/workflow/priority.go#L99) |
-| `UpwardRanks` | function | [line 106](../../engine/internal/workflow/priority.go#L106) |
+| `Costs.Validate` | method | [line 53](../../engine/internal/workflow/priority.go#L53) |
+| `ReadyPolicy` | type | [line 65](../../engine/internal/workflow/priority.go#L65) |
+| `PoolPolicy` | type | [line 73](../../engine/internal/workflow/priority.go#L73) |
+| `readyPolicy` | type | [line 77](../../engine/internal/workflow/priority.go#L77) |
+| `newReadyPolicy` | function | [line 83](../../engine/internal/workflow/priority.go#L83) |
+| `readyPolicy.update` | method | [line 97](../../engine/internal/workflow/priority.go#L97) |
+| `readyPolicy.choose` | method | [line 115](../../engine/internal/workflow/priority.go#L115) |
+| `UpwardRanks` | function | [line 122](../../engine/internal/workflow/priority.go#L122) |
+| `selectReady` | function | [line 167](../../engine/internal/workflow/priority.go#L167) |
 
 ### internal/workflow/sequential.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
-| `Resource` | type | [line 15](../../engine/internal/workflow/sequential.go#L15) |
-| `CPU` | const | [line 19](../../engine/internal/workflow/sequential.go#L19) |
-| `Inference` | const | [line 21](../../engine/internal/workflow/sequential.go#L21) |
-| `Coordination` | const | [line 23](../../engine/internal/workflow/sequential.go#L23) |
-| `Results` | type | [line 28](../../engine/internal/workflow/sequential.go#L28) |
-| `Task` | type | [line 33](../../engine/internal/workflow/sequential.go#L33) |
-| `Descriptor` | type | [line 42](../../engine/internal/workflow/sequential.go#L42) |
-| `Describe` | function | [line 49](../../engine/internal/workflow/sequential.go#L49) |
-| `Order` | function | [line 60](../../engine/internal/workflow/sequential.go#L60) |
-| `Execute` | function | [line 126](../../engine/internal/workflow/sequential.go#L126) |
+| `Execute` | function | [line 18](../../engine/internal/workflow/sequential.go#L18) |
+
+### internal/workflow/task.go
+
+| Declaration | Kind | Source |
+| --- | --- | --- |
+| `Resource` | type | [line 7](../../engine/internal/workflow/task.go#L7) |
+| `CPU` | const | [line 11](../../engine/internal/workflow/task.go#L11) |
+| `Inference` | const | [line 13](../../engine/internal/workflow/task.go#L13) |
+| `Coordination` | const | [line 15](../../engine/internal/workflow/task.go#L15) |
+| `Results` | type | [line 20](../../engine/internal/workflow/task.go#L20) |
+| `Task` | type | [line 25](../../engine/internal/workflow/task.go#L25) |
+| `Descriptor` | type | [line 34](../../engine/internal/workflow/task.go#L34) |
+| `Describe` | function | [line 41](../../engine/internal/workflow/task.go#L41) |
 
 ### internal/workflow/worker.go
 
 | Declaration | Kind | Source |
 | --- | --- | --- |
 | `workerJob` | type | [line 11](../../engine/internal/workflow/worker.go#L11) |
-| `workerCompletion` | type | [line 15](../../engine/internal/workflow/worker.go#L15) |
-| `workerRegion` | type | [line 25](../../engine/internal/workflow/worker.go#L25) |
-| `startWorkers` | function | [line 31](../../engine/internal/workflow/worker.go#L31) |
-| `workerRegion.close` | method | [line 53](../../engine/internal/workflow/worker.go#L53) |
-| `workerRegion.wait` | method | [line 58](../../engine/internal/workflow/worker.go#L58) |
-| `selectReady` | function | [line 63](../../engine/internal/workflow/worker.go#L63) |
-| `dependencyInputs` | function | [line 81](../../engine/internal/workflow/worker.go#L81) |
+| `workerCompletion` | type | [line 16](../../engine/internal/workflow/worker.go#L16) |
+| `workerRegion` | type | [line 26](../../engine/internal/workflow/worker.go#L26) |
+| `startWorkers` | function | [line 32](../../engine/internal/workflow/worker.go#L32) |
+| `workerRegion.close` | method | [line 54](../../engine/internal/workflow/worker.go#L54) |
+| `workerRegion.wait` | method | [line 60](../../engine/internal/workflow/worker.go#L60) |
 
 ## Appendix B: complete test entry-point index
 
@@ -1473,9 +1557,9 @@ its source, rather than implying semantic model-quality evaluation.
 | Test function | Source |
 | --- | --- |
 | `TestPoolAdmissionAndWorkerBound` | [line 17](../../engine/tests/internal/workflow/pool_test.go#L17) |
-| `TestPoolFailureJoinsWorkers` | [line 141](../../engine/tests/internal/workflow/pool_test.go#L141) |
-| `TestPoolCancellationAndExpansion` | [line 182](../../engine/tests/internal/workflow/pool_test.go#L182) |
-| `TestPoolActiveCancellation` | [line 207](../../engine/tests/internal/workflow/pool_test.go#L207) |
+| `TestPoolFailureJoinsWorkers` | [line 142](../../engine/tests/internal/workflow/pool_test.go#L142) |
+| `TestPoolCancellationAndExpansion` | [line 183](../../engine/tests/internal/workflow/pool_test.go#L183) |
+| `TestPoolActiveCancellation` | [line 208](../../engine/tests/internal/workflow/pool_test.go#L208) |
 
 ### tests/internal/workflow/priority_test.go
 

@@ -11,12 +11,24 @@ CLI -> analysis -> workflow
 CLI -> ollama (implements analysis.Generator)
 ```
 
+## Source file map
+
+| Package | Shared code | Implementation |
+| --- | --- | --- |
+| `workflow` | [Task contracts](workflow/task.go), [graph helpers](workflow/graph.go), [ready policy](workflow/priority.go) | [Pool and MapReduce coordinator](workflow/concurrent.go), [worker runner](workflow/worker.go), and executor entry points |
+| `analysis` | [Workflow configuration](analysis/config.go), [task payloads](analysis/tasks.go), [results](analysis/result.go) | [Run orchestration](analysis/run.go), [inference boundary](analysis/inference.go), and domain graph builders |
+| `lexical` | [Configuration](lexical/config.go) | [Features and weighting](lexical/features.go), [pair comparison](lexical/pairs.go) |
+| `ollama` | [Client and constructor](ollama/client.go) | [Generation](ollama/generate.go), [metadata probes](ollama/metadata.go) |
+| `metrics` | [Recorder and task lifecycle](metrics/recorder.go) | [Requests](metrics/request.go), [scheduler events](metrics/events.go), [snapshots](metrics/snapshot.go) |
+| `runrecord` | [Resolved configuration](runrecord/config.go), [manifest schema](runrecord/manifest.go) | [Input fingerprints](runrecord/fingerprint.go), [local metadata](runrecord/metadata.go), [writer](runrecord/record.go) |
+
 ## workflow
 
 `Task[V]` declares ID, dependencies, resource, typed `Run`, and optional `Expand`.
-`Results[V]` provides only declared predecessor outputs. Resource labels are `cpu`,
-`inference`, and `coordination`; omitted labels default to CPU. The reference
-starts no worker goroutines and requires no semaphore.
+Each `Run` callback receives a `Results[V]` map containing only its declared
+predecessor outputs. Resource labels are `cpu`, `inference`, and `coordination`.
+An omitted label defaults to CPU. The sequential executor runs each task on
+the calling goroutine.
 
 `Order` validates graph IDs, resource labels, functions, dependencies, and cycles.
 `Execute` validates the initial graph, then repeatedly runs the first eligible task
@@ -27,11 +39,11 @@ batches enter definition order immediately after their producer, allowing early
 branch progress. New tasks may refer to existing/completed tasks or siblings in that batch, not
 unregistered future IDs. Existing tasks cannot be replaced.
 
-Dependency maps and descriptor slices are copied. Payload maps/slices are not
-recursively cloned: all published results are immutable by contract. This is an
-important requirement for future workers. Expansion callbacks never receive the
-shared results map. Errors and cancellation stop later work and preserve already
-completed outputs. A task with a failed expansion is not published as completed.
+Executors copy dependency maps and descriptor slices. Published payloads are
+immutable by contract because their nested maps and slices can be shared across
+workers. Expansion callbacks receive only the producer output. Errors and
+cancellation stop later work and preserve completed outputs. If expansion fails,
+the producer output stays unpublished.
 
 ## lexical
 
@@ -109,8 +121,8 @@ fork-join placement/regions constrain priority without altering logical ranks. S
 `analysis/mapreduce.go` maps shared descriptors to ordered phases/rounds and
 builds keyed summary-reference groups using the same `groupDocuments` helper as
 topic construction. `workflow/mapreduce.go` owns stage and shuffle validation,
-barriers and keyed input routing. It uses the persistent `executeConcurrent`
-coordinator shared with the pool. Workers are dynamically assigned within one
-stage and do not own keys or global result/index maps. Topic reducers receive
+barriers and keyed input routing. It shares the [persistent coordinator](workflow/concurrent.go)
+with the pool. Workers are dynamically assigned within one stage and do not own
+keys or global result/index maps. Topic reducers receive
 shuffled leaves, same-key intermediates and declared membership gates.
 See the [source walkthrough](../../docs/engine/map-reduce.md).

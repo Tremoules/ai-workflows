@@ -32,7 +32,12 @@ func LoadCostProfile(path string) (CostProfile, error) {
 	if err := DecodeJSON(data, &input); err != nil {
 		return CostProfile{}, err
 	}
-	profile := CostProfile{Name: input.Name, Units: input.Units, Costs: input.Costs, SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
+	profile := CostProfile{
+		Name:   input.Name,
+		Units:  input.Units,
+		Costs:  input.Costs,
+		SHA256: fmt.Sprintf("%x", sha256.Sum256(data)),
+	}
 	profile.Source, err = filepath.Abs(path)
 	if err != nil {
 		return CostProfile{}, err

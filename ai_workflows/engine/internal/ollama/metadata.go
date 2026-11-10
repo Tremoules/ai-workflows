@@ -51,7 +51,13 @@ func canonicalTag(tag string) string {
 // The total probe budget is three seconds; each request has a one-second timeout.
 func (c *Client) Metadata(ctx context.Context) Metadata {
 	base := strings.TrimSuffix(c.endpoint, "/api/generate")
-	m := Metadata{Endpoint: base, ModelTag: c.model, ObservedAt: time.Now().UTC(), Provenance: "pre-workflow GET /api/version, /api/tags, /api/ps; residency uncontrolled", Unavailable: []string{"server parallelism/settings are not exposed by these probes", "backend hardware identity not collected"}}
+	m := Metadata{
+		Endpoint:    base,
+		ModelTag:    c.model,
+		ObservedAt:  time.Now().UTC(),
+		Provenance:  "pre-workflow GET /api/version, /api/tags, /api/ps; residency uncontrolled",
+		Unavailable: []string{"server parallelism/settings are not exposed by these probes", "backend hardware identity not collected"},
+	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	client := &http.Client{Timeout: time.Second}

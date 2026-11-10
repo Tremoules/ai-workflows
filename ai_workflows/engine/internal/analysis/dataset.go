@@ -106,7 +106,12 @@ func Load(directory string) (Dataset, error) {
 		text := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
 		id := strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))
 		dataset.Documents = append(dataset.Documents, Document{ID: id, Text: text})
-		dataset.Sources = append(dataset.Sources, SourceFile{DocumentID: id, Filename: filepath.ToSlash(filepath.Join("documents", entry.Name())), Bytes: len(data), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
+		dataset.Sources = append(dataset.Sources, SourceFile{
+			DocumentID: id,
+			Filename:   filepath.ToSlash(filepath.Join("documents", entry.Name())),
+			Bytes:      len(data),
+			SHA256:     fmt.Sprintf("%x", sha256.Sum256(data)),
+		})
 	}
 	return dataset, dataset.Validate()
 }

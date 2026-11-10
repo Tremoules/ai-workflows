@@ -180,13 +180,13 @@ CPU/GPU utilization, profiling and derived worker efficiency remain future work.
   task/request context correlation, injectable clock, owned snapshots and coverage.
 - [runrecord](../engine/internal/runrecord/README.md): configuration and identity,
   metadata, initial/final manifest, and artifact lifecycle.
-- [workflow](../engine/internal/workflow/sequential.go): registers validated batches
-  and emits task lifecycle observations without filesystem writes.
+- [workflow](../engine/internal/workflow): executors register validated batches
+  and emit task lifecycle observations without filesystem writes.
 - [analysis](../engine/internal/analysis/run.go): supplies terminal/milestone task IDs
   and starts/ends workflow timing; domain task signatures stay unchanged.
-- [Ollama adapter](../engine/internal/ollama/client.go): records attempted/accepted
+- [Ollama adapter](../engine/internal/ollama/generate.go): records attempted/accepted
   generation calls and preserves optional backend usage fields.
-- [CLI](../engine/cmd/ai-workflows/main.go): resolves one configuration snapshot,
+- [CLI](../engine/cmd/ai-workflows/run.go): resolves one configuration snapshot,
   performs preflight, owns cancellation, and finalizes the run.
 
 Persistent-pool workers publish observations concurrently through `metrics`; they

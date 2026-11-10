@@ -36,7 +36,7 @@ limit does not prove simultaneous GPU execution. Server settings are not changed
   [hierarchical reductions](../../engine/internal/analysis/hierarchy.go),
   [topic routing](../../engine/internal/analysis/topic.go), report rendering and
   Ollama generation methods are reused. There is no parallel copy of an algorithm.
-- [expandTasks](../../engine/internal/workflow/sequential.go) is shared by all four executors:
+- [expandTasks](../../engine/internal/workflow/graph.go) is shared by all four executors:
   obtain additions from the producer, insert immediately after it, validate the
   complete candidate graph with `Order`, and return the batch atomically.
 
@@ -47,7 +47,7 @@ use a deterministic model and compare every published typed task output.
 
 ## Coordinator and workers
 
-The [pool implementation](../../engine/internal/workflow/pool.go) validates the
+The [shared coordinator](../../engine/internal/workflow/concurrent.go) validates the
 initial graph before launching workers. One coordinator owns registered definitions,
 task states, the ready list, idle worker IDs, admission count, and the results map.
 Workers never mutate those structures or perform expansion.
@@ -164,8 +164,9 @@ Use -policy criticalPath with an explicit -cost-profile. [The policy guide](crit
 
 ## Shared worker runner and timing boundary update
 
-The pool and [fixed fork-join](fixed-fork-join.md) now share
-[startWorkers and selectReady](../../engine/internal/workflow/worker.go).
+The pool and [fixed fork-join](fixed-fork-join.md) share
+[worker startup](../../engine/internal/workflow/worker.go) and
+[ready-task selection](../../engine/internal/workflow/priority.go).
 The pool still creates one persistent worker region and chooses globally eligible
 work; fork-join fixes ownership and creates/joins four structural regions.
 FIFO and criticalPath now share the same `ReadyPolicy` state component in
@@ -181,8 +182,8 @@ previous boundary. Task Run and publication spans retain their existing meanings
 
 ## MapReduce coordinator reuse
 
-`ExecutePoolWithPolicy` now delegates its unchanged global-ready scheduling to
-the common `executeConcurrent` implementation in `pool.go`. MapReduce supplies a
+`ExecutePoolWithPolicy` delegates global-ready scheduling to
+[executeConcurrent](../../engine/internal/workflow/concurrent.go). MapReduce supplies a
 separate controller that validates placements, restricts readiness to one bulk
 stage, validates/publishes a keyed shuffle and routes reducer inputs through it.
 A nil controller preserves global pool behavior. Workers, inference admission,

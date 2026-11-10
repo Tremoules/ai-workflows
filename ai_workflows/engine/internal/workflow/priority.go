@@ -29,7 +29,23 @@ type Costs struct {
 }
 
 func (c Costs) Families() map[string]int64 {
-	return map[string]int64{"prepare": c.Prepare, "classify": c.Classify, "summarize": c.Summarize, "chunk": c.Chunk, "document-group": c.DocumentGroup, "topic-group": c.TopicGroup, "combine": c.Combine, "corpus": c.Corpus, "vector": c.Vector, "pairs": c.Pairs, "overlap": c.Overlap, "membership": c.Membership, "terms": c.Terms, "lexical-report": c.LexicalReport, "report": c.Report}
+	return map[string]int64{
+		"prepare":        c.Prepare,
+		"classify":       c.Classify,
+		"summarize":      c.Summarize,
+		"chunk":          c.Chunk,
+		"document-group": c.DocumentGroup,
+		"topic-group":    c.TopicGroup,
+		"combine":        c.Combine,
+		"corpus":         c.Corpus,
+		"vector":         c.Vector,
+		"pairs":          c.Pairs,
+		"overlap":        c.Overlap,
+		"membership":     c.Membership,
+		"terms":          c.Terms,
+		"lexical-report": c.LexicalReport,
+		"report":         c.Report,
+	}
 }
 
 // Validate requires every family, including currently unregistered expansions.
@@ -143,4 +159,23 @@ func UpwardRanks[V any](tasks []Task[V], costs Costs, tails map[string]int64) (m
 		ranks[task.ID] = cost + remaining
 	}
 	return ranks, nil
+}
+
+// selectReady is shared ready-policy selection over an executor's permitted set.
+// FIFO preserves insertion order; criticalPath preserves FIFO ties. Admission or
+// partition constraints restrict the set before priority is considered.
+func selectReady[V any](ready []Task[V], admissible func(Task[V]) bool, policy string, ranks map[string]int64) int {
+	index := -1
+	for i, task := range ready {
+		if !admissible(task) {
+			continue
+		}
+		if index < 0 || (policy == "criticalPath" && ranks[task.ID] > ranks[ready[index].ID]) {
+			index = i
+		}
+		if policy == "fifo" {
+			break
+		}
+	}
+	return index
 }

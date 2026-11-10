@@ -9,6 +9,21 @@ import (
 	"ai_workflows/internal/workflow"
 )
 
+// Generator isolates inference transport from task construction and scheduling.
+type Generator interface {
+	Generate(context.Context, string, json.RawMessage) (string, error)
+}
+
+// InferenceSettings records the CLI's transport/generation configuration without
+// introducing a dependency from the workflow domain to the Ollama package.
+type InferenceSettings struct {
+	URL       string `json:"url"`
+	Model     string `json:"model"`
+	Context   int    `json:"context"`
+	MaxTokens int    `json:"max_tokens"`
+	Timeout   string `json:"timeout"`
+}
+
 // PromptVersion identifies domain instructions and classification schema rules.
 // Increment it whenever prompt semantics or schema generation changes.
 const PromptVersion = "mixed-document-analysis-v1"
@@ -51,42 +66,47 @@ func classificationTask(documentID string, topics []Topic, prepareID, classifyID
 			"topic_id":    map[string]any{"type": "string", "enum": topicIDs},
 		},
 	})
-	return task{ID: classifyID, Resource: workflow.Inference, DependsOn: []string{prepareID}, Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
-		text := in[prepareID].Prepared.Text
-		var representation *ClassificationSource
-		if plan := in[prepareID].Plan; plan != nil {
-			text = plan.Classification.Text
-			metadata := plan.Classification
-			metadata.Text = ""
-			representation = &metadata
-		}
-		source := struct {
-			Topics         []Topic               `json:"topics"`
-			Document       Document              `json:"document"`
-			Representation *ClassificationSource `json:"representation,omitempty"`
-		}{topics, Document{ID: documentID, Text: text}, representation}
-
-		answer, err := generate(ctx, model, "Classify this document into exactly one of the allowed topics by content. Copy its document ID exactly; do not assume equal topic sizes.", source, schema)
-		if err != nil {
-			return TaskOutput{}, err
-		}
-		var assignment Assignment
-		if err := DecodeJSON([]byte(answer), &assignment); err != nil {
-			return TaskOutput{}, fmt.Errorf("decode classification: %w", err)
-		}
-		if assignment.DocumentID != documentID {
-			return TaskOutput{}, fmt.Errorf("classification returned document %q, expected %q", assignment.DocumentID, documentID)
-		}
-		allowed := false
-		for _, id := range topicIDs {
-			if assignment.TopicID == id {
-				allowed = true
-				break
+	return task{
+		ID:        classifyID,
+		Resource:  workflow.Inference,
+		DependsOn: []string{prepareID},
+		Run: func(ctx context.Context, in inputs) (TaskOutput, error) {
+			text := in[prepareID].Prepared.Text
+			var representation *ClassificationSource
+			if plan := in[prepareID].Plan; plan != nil {
+				text = plan.Classification.Text
+				metadata := plan.Classification
+				metadata.Text = ""
+				representation = &metadata
 			}
-		}
-		if !allowed {
-			return TaskOutput{}, fmt.Errorf("classification returned unknown topic %q", assignment.TopicID)
-		}
-		return TaskOutput{Assignment: &assignment}, nil
-	}}
+			source := struct {
+				Topics         []Topic               `json:"topics"`
+				Document       Document              `json:"document"`
+				Representation *ClassificationSource `json:"representation,omitempty"`
+			}{topics, Document{ID: documentID, Text: text}, representation}
+
+			answer, err := generate(ctx, model, "Classify this document into exactly one of the allowed topics by content. Copy its document ID exactly; do not assume equal topic sizes.", source, schema)
+			if err != nil {
+				return TaskOutput{}, err
+			}
+			var assignment Assignment
+			if err := DecodeJSON([]byte(answer), &assignment); err != nil {
+				return TaskOutput{}, fmt.Errorf("decode classification: %w", err)
+			}
+			if assignment.DocumentID != documentID {
+				return TaskOutput{}, fmt.Errorf("classification returned document %q, expected %q", assignment.DocumentID, documentID)
+			}
+			allowed := false
+			for _, id := range topicIDs {
+				if assignment.TopicID == id {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
+				return TaskOutput{}, fmt.Errorf("classification returned unknown topic %q", assignment.TopicID)
+			}
+			return TaskOutput{Assignment: &assignment}, nil
+		},
+	}
 }

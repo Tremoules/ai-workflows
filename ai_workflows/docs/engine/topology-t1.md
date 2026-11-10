@@ -21,7 +21,7 @@ go run ./cmd/ai-workflows -executor masterWorker -topology T1 -workers 4 -infere
 go run ./cmd/ai-workflows -help
 ```
 
-[CLI run](../../engine/cmd/ai-workflows/main.go#L30) parses transport/generation, executor, topology, and lexical settings, validates
+[CLI run](../../engine/cmd/ai-workflows/run.go#L21) parses transport/generation, executor, topology, and lexical settings, validates
 configuration, loads the dataset, attaches Ctrl+C cancellation, runs mixed T1, and
 saves a successful result. The [README](../../README.md#configuration) lists defaults.
 The client does not download models, alter server parallelism, or warm up a model.
@@ -31,7 +31,7 @@ reference. Concurrent executors use `-workers` and `-inference-limit`; sequentia
 [Load](../../engine/internal/analysis/dataset.go#L77) reads `topics.json` and direct UTF-8 `.txt` children of `documents/`.
 Unknown JSON fields, trailing values, empty datasets/fields, duplicate IDs, and
 invalid source UTF-8 are rejected. The answer key is never loaded by the program.
-[RunConfigured](../../engine/internal/analysis/run.go#L101) copies and sorts documents by ID; configured topic order remains the
+[RunConfigured](../../engine/internal/analysis/run.go#L27) copies and sorts documents by ID; configured topic order remains the
 presentation order. CPU preparation happens in tasks, not eagerly during loading.
 
 ## Shared engine contracts
@@ -49,7 +49,7 @@ inputs and task bodies in this guide are shared across them.
 
 ## Initial graph
 
-[buildInitialTasks](../../engine/internal/analysis/run.go#L176) registers these task families:
+[buildInitialTasks](../../engine/internal/analysis/tasks.go#L34) registers these task families:
 
 | ID | Resource | Dependencies |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ sorted document. This makes the sequential order `prepare:doc01`,
 `classify:doc01`, `summarize:doc01`, then the next document. There is no global
 classification-to-summary barrier. Future dispatchers can overlap ready branches.
 
-[classificationTask](../../engine/internal/analysis/inference.go#L40) sends one document plus allowed topics. Its JSON schema enumerates the
+[classificationTask](../../engine/internal/analysis/inference.go#L55) sends one document plus allowed topics. Its JSON schema enumerates the
 exact document ID and valid topic IDs. Returned JSON is independently decoded and
 validated; missing/wrong IDs or extra fields fail before that document summary.
 Summary prompts request 80-120 words and receive only that document's prepared text.
@@ -98,7 +98,7 @@ assignment response order or future completion order.
 [Prepare](../../engine/internal/lexical/features.go#L64) preserves model-readable case/punctuation and separately produces filtered
 lexical counts. [Statistics](../../engine/internal/lexical/features.go#L97) reduces per-document presence into corpus document
 frequencies. [BuildVector](../../engine/internal/lexical/features.go#L112) computes smoothed TF-IDF and L2-normalized sparse vectors.
-[Compare](../../engine/internal/lexical/pairs.go#L93) handles canonical pairs in fixed batches; [Merge](../../engine/internal/lexical/pairs.go#L129) retains exact counts
+[Compare](../../engine/internal/lexical/pairs.go#L66) handles canonical pairs in fixed batches; [Merge](../../engine/internal/lexical/pairs.go#L102) retains exact counts
 and bounded global top-K findings. Topic terms sum normalized source weights.
 
 The reusable [CPU task builder](../../engine/internal/analysis/cpu.go#L15) keeps this side
@@ -115,7 +115,7 @@ heuristics for inspection, not proof of duplication or summary correctness.
 
 ## Input budgeting and transport
 
-[Generate](../../engine/internal/ollama/client.go#L59) uses reusable HTTP transport, a per-request timeout, and request context.
+[Generate](../../engine/internal/ollama/generate.go#L28) uses reusable HTTP transport, a per-request timeout, and request context.
 It sends `/api/generate` with streaming disabled, temperature zero, explicit
 context/output limits, and a schema for classification. Blank, incomplete, malformed,
 HTTP/backend-error, and output-limit responses fail the task.
@@ -129,7 +129,7 @@ instructions, not enforced output lengths.
 
 ## Artifacts and task counts
 
-[Result](../../engine/internal/analysis/run.go#L69) is schema version 2. The run-record
+[Result](../../engine/internal/analysis/result.go#L30) is schema version 2. The run-record
 writer reserves a fresh `../output/runs/run-*` directory; the analysis saver writes
 `results.json` and `report.md` there, rejecting an incomplete report. Standalone
 [Save](../../engine/internal/analysis/save.go#L15) callers can still create a fresh
@@ -169,8 +169,8 @@ distinguish implemented T1/T2 behavior from planned experiments.
 ## Detailed T1 code trace
 
 Use `-topology T1` with any executor. The sequence below follows the
-sequential reference. Main builders are [buildInitialTasks](../../engine/internal/analysis/run.go#L176),
-[buildSourceAnalysisTasks](../../engine/internal/analysis/cpu.go#L15), [classificationTask](../../engine/internal/analysis/inference.go#L40), and
+sequential reference. Main builders are [buildInitialTasks](../../engine/internal/analysis/tasks.go#L34),
+[buildSourceAnalysisTasks](../../engine/internal/analysis/cpu.go#L15), [classificationTask](../../engine/internal/analysis/inference.go#L55), and
 [buildTopicTasks](../../engine/internal/analysis/topic.go#L13). The [shared CPU branch](code-walkthrough.md#5-shared-cpu-branch-lexical-analysis-package-by-package) is identical in T2.
 
 ### Construct the initial T1 graph
@@ -218,7 +218,7 @@ tasks rather than being calculated in loading or main.
 
 ### Classify exactly that document
 
-[classificationTask](../../engine/internal/analysis/inference.go#L40) creates a schema requiring only `document_id`
+[classificationTask](../../engine/internal/analysis/inference.go#L55) creates a schema requiring only `document_id`
 and `topic_id`, enumerating the exact one document ID and all permitted topic IDs,
 with additional properties forbidden. The request source contains topic metadata
 and the full prepared document for T1.
@@ -252,7 +252,7 @@ classifications**, not the CPU graph or all document summaries. This ordering is
 an execution artifact of the current scanner, not an extra DAG dependency.
 
 The membership body gathers assignments in canonical document order and calls
-[Dataset.ValidateClassification](../../engine/internal/analysis/dataset.go#L146). That checks every assignment refers
+[Dataset.ValidateClassification](../../engine/internal/analysis/dataset.go#L151). That checks every assignment refers
 to a known document/topic, each document appears once, and no document is missing.
 Empty topics are permitted. It publishes a `Classification` and expands the graph
 using actual routing, never the answer key.

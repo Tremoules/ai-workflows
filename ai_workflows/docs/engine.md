@@ -48,11 +48,11 @@ CLI -> domain workflow builder -> executor -> task implementations
 
 | Component | Responsibility | Current source |
 | --- | --- | --- |
-| CLI | Configuration, input paths, cancellation, invocation, saving | [cmd/ai-workflows](../engine/cmd/ai-workflows/main.go) |
-| Domain workflow | Task construction, classification rules, topic routing, report content | [internal/analysis](../engine/internal/analysis/run.go) |
-| Workflow engine | Typed task contracts, dependency validation, registration, execution | [internal/workflow](../engine/internal/workflow/sequential.go) |
+| CLI | Configuration, input paths, cancellation, invocation, saving | [cmd/ai-workflows](../engine/cmd/ai-workflows) |
+| Domain workflow | Task construction, classification rules, topic routing, report content | [internal/analysis](../engine/internal/analysis) |
+| Workflow engine | Typed task contracts, dependency validation, registration, execution | [internal/workflow](../engine/internal/workflow) |
 | CPU algorithms | Source features, weighting, comparisons, stable reductions | [internal/lexical](../engine/internal/lexical/README.md) |
-| Inference transport | Cancellable HTTP requests and response/input checks | [internal/ollama](../engine/internal/ollama/client.go) |
+| Inference transport | Cancellable HTTP requests and response/input checks | [internal/ollama](../engine/internal/ollama/generate.go) |
 
 The generic workflow package has no document, model, or filesystem dependency.
 The domain uses a small `Generator` interface, allowing fake inference in tests.

@@ -31,7 +31,7 @@ These values define the workload, not the scheduler. T2 limits are ignored by T1
 work construction, but must still be valid configuration. They are development
 settings pending resource/quality pilots, not final experimental parameters.
 
-[RunConfigured](../../engine/internal/analysis/run.go#L101) selects the topology, canonicalizes document order, executes it, and collects
+[RunConfigured](../../engine/internal/analysis/run.go#L27) selects the topology, canonicalizes document order, executes it, and collects
 the same typed final result/report fields. `workflow_config` records the executor, topology
 and byte/group parameters in the schema-v2 artifact. This is an additive artifact
 field; chunk plans and intermediate summaries are also preserved in task outputs.
@@ -39,7 +39,7 @@ field; chunk plans and intermediate summaries are also preserved in task outputs
 ## Preparation and source coverage
 
 T2's CPU preparation task computes the same full-source lexical features as T1,
-then calls [planDocument](../../engine/internal/analysis/planning.go#L108). The plan stores chunking version, every chunk's 1-based index,
+then calls [planDocument](../../engine/internal/analysis/planning.go#L46). The plan stores chunking version, every chunk's 1-based index,
 exact byte range, source text, and the classification representation/provenance.
 Preparation happens inside the scheduled CPU task, not eagerly during loading.
 
@@ -55,7 +55,7 @@ The final document root transitively depends on all its chunks.
 
 ## Bounded per-document classification
 
-[classificationSource](../../engine/internal/analysis/planning.go#L139) uses the full prepared document if it fits `classification-bytes`.
+[classificationSource](../../engine/internal/analysis/planning.go#L81) uses the full prepared document if it fits `classification-bytes`.
 Otherwise it selects UTF-8-safe head, middle, and tail windows, joins them with
 explicit `[...]` omission markers, and records method `head-middle-tail-v1`,
 original byte count, and selected ranges. The complete representation including
@@ -76,7 +76,7 @@ and topics; a representation cap alone cannot guarantee context fit.
 
 Initial tasks include each preparation and classification, the shared CPU graph,
 and membership joining. After preparation, its coordinator-side expansion calls
-[buildDocumentTasks](../../engine/internal/analysis/hierarchy.go#L83) to register chunk summaries and the document reduction tree as one
+[buildDocumentTasks](../../engine/internal/analysis/hierarchy.go#L88) to register chunk summaries and the document reduction tree as one
 validated batch. References to the already registered classification are valid.
 
 ```text
@@ -181,10 +181,10 @@ use sequential T2 with identical configuration as their reference.
 ## Detailed T2 code trace
 
 Use `-topology T2` with any executor. The sequence below follows the
-sequential reference through [Execute](../../engine/internal/workflow/sequential.go#L126).
+sequential reference through [Execute](../../engine/internal/workflow/sequential.go#L18).
 All executors use the same CPU builder, classification validator, model adapter,
 report assembler, metrics and run writer. T2 construction is in [planning.go](../../engine/internal/analysis/planning.go), [hierarchy.go](../../engine/internal/analysis/hierarchy.go),
-the T2 branch of [buildInitialTasks](../../engine/internal/analysis/run.go#L176), and [buildTopicTasks](../../engine/internal/analysis/topic.go#L13).
+the T2 branch of [buildInitialTasks](../../engine/internal/analysis/tasks.go#L34), and [buildTopicTasks](../../engine/internal/analysis/topic.go#L13).
 
 ### Initial graph: preparation and classification, without summary roots yet
 
@@ -193,9 +193,9 @@ It does **not** initially include `summarize:d` because chunk counts and their
 document reduction structure are produced by scheduled preparation. The same CPU
 tasks and membership gate are initially defined as for T1.
 
-The preparation `Run` calls lexical preparation and then [planDocument](../../engine/internal/analysis/planning.go#L108),
+The preparation `Run` calls lexical preparation and then [planDocument](../../engine/internal/analysis/planning.go#L46),
 returning `Prepared` plus a `DocumentPlan`. Before publishing that result, the
-preparation's `Expand` callback calls [buildDocumentTasks](../../engine/internal/analysis/hierarchy.go#L83) to register chunk and document
+preparation's `Expand` callback calls [buildDocumentTasks](../../engine/internal/analysis/hierarchy.go#L88) to register chunk and document
 aggregation tasks as one validated batch. Planning is CPU task work; constructing
 and validating the new task definitions is coordinator work after Run.
 
@@ -226,7 +226,7 @@ classification labels, or completion order.
 
 ### Construct bounded classification text with provenance
 
-[classificationSource](../../engine/internal/analysis/planning.go#L139) uses method `full` if the prepared text fits
+[classificationSource](../../engine/internal/analysis/planning.go#L81) uses method `full` if the prepared text fits
 `ClassificationBytes`. Otherwise it uses `head-middle-tail-v1`:
 
 ```text
@@ -238,7 +238,7 @@ tail budget = available - head budget - middle budget
 ```
 
 The head window starts at zero; the middle starts around the source midpoint;
-the tail starts near source end. [sourceWindow](../../engine/internal/analysis/planning.go#L163) advances a start to a
+the tail starts near source end. [sourceWindow](../../engine/internal/analysis/planning.go#L105) advances a start to a
 rune boundary and retreats/clamps the end without exceeding its budget. Windows
 are joined with the two omission markers. The stored method, original prepared
 byte count, selected byte ranges, and representation text allow inspection of

@@ -5,30 +5,30 @@ This guide follows `-executor sequential` on either [T1](topology-t1.md) or
 
 ## Selection and configuration
 
-[`main.run`](../../engine/cmd/ai-workflows/main.go#L30) parses `-executor`,
+[`main.run`](../../engine/cmd/ai-workflows/run.go#L21) parses `-executor`,
 `-topology`, `-policy`, `-workers`, and `-inference-limit`. The
-[`WorkflowConfig` validator](../../engine/internal/analysis/planning.go#L34)
+[`WorkflowConfig` validator](../../engine/internal/analysis/config.go#L37)
 requires `workers=1`, `inference-limit=1`, and `policy=fifo` for sequential.
 `criticalPath` requires a concurrent executor and a cost profile; a profile with
 FIFO is rejected. Here `fifo` is the accepted configuration name, while the
 sequential executor uses its own deterministic definition-order traversal.
 
-[`RunConfigured`](../../engine/internal/analysis/run.go#L101) copies and sorts
+[`RunConfigured`](../../engine/internal/analysis/run.go#L27) copies and sorts
 documents, builds the selected topology's initial tasks, and calls
-[`workflow.Execute`](../../engine/internal/workflow/sequential.go#L126).
+[`workflow.Execute`](../../engine/internal/workflow/sequential.go#L18).
 It does not create workers or apply inference admission. T1 and T2 have the same
 logical task builders and result collection as the concurrent executors.
 
 ## Graph validation and traversal
 
-[`Order`](../../engine/internal/workflow/sequential.go) validates all registered
+[`Order`](../../engine/internal/workflow/graph.go) validates all registered
 IDs, functions, resources, dependencies and cycles before a task runs.
 `Execute` repeatedly finds the first definition whose dependencies have all
 published. It passes that task a new map containing only its declared predecessor
 outputs, invokes its `Run` synchronously, and publishes a successful value.
 The task payload's nested maps and slices are immutable by contract.
 
-After a successful producer, [`expandTasks`](../../engine/internal/workflow/sequential.go)
+After a successful producer, [`expandTasks`](../../engine/internal/workflow/graph.go)
 computes the optional `Expand` batch, inserts it directly after the producer in
 definition order, and validates the entire candidate graph before registration.
 T2 preparation expands chunk and document reduction work; membership expands
@@ -45,8 +45,8 @@ dependency barriers: the declared graph controls eligibility. See the complete
 
 The executor checks cancellation before further work and stops on the first task
 or expansion error. Already published results can be returned to the caller.
-[`RunConfigured`](../../engine/internal/analysis/run.go#L101) collects the typed
-result only after success; [`main.run`](../../engine/cmd/ai-workflows/main.go#L30)
+[`RunConfigured`](../../engine/internal/analysis/run.go#L27) collects the typed
+result only after success; [`main.run`](../../engine/cmd/ai-workflows/run.go#L21)
 finalizes the run record, with a complete report only on success.
 
 [`metrics.Recorder`](../../engine/internal/metrics/recorder.go) records task and
@@ -65,8 +65,8 @@ and topology behavior. Run `go test ./...` from `ai_workflows/engine/`.
 
 ### Domain entry before scheduler execution
 
-The public API chain is [Run](../../engine/internal/analysis/run.go#L89) -> [RunWithConfig](../../engine/internal/analysis/run.go#L94) ->
-[RunConfigured](../../engine/internal/analysis/run.go#L101). `Run` supplies default lexical settings; `RunWithConfig`
+The public API chain is [Run](../../engine/internal/analysis/run.go#L15) -> [RunWithConfig](../../engine/internal/analysis/run.go#L20) ->
+[RunConfigured](../../engine/internal/analysis/run.go#L27). `Run` supplies default lexical settings; `RunWithConfig`
 preserves the default T1 workload with explicit lexical settings; `RunConfigured`
 accepts both workflow and lexical configuration. The CLI calls the last directly.
 Direct API use does not automatically create manifests or an Ollama client.
@@ -88,7 +88,7 @@ hooks leave the domain API usable, and no timing artifact is written.
 
 ### Validate the whole registered graph with Order
 
-[Order](../../engine/internal/workflow/sequential.go#L60) performs validation before any initial task runs:
+[Order](../../engine/internal/workflow/graph.go#L11) performs validation before any initial task runs:
 
 - IDs cannot be blank/whitespace-only or repeated.
 - Each task needs a `Run` function.
@@ -108,7 +108,7 @@ The same whole-graph validation runs for each candidate expansion batch.
 
 ### Execute exactly one ready task
 
-[Execute](../../engine/internal/workflow/sequential.go#L126) follows this loop:
+[Execute](../../engine/internal/workflow/sequential.go#L18) follows this loop:
 
 ```text
 validate initial graph

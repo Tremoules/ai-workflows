@@ -14,7 +14,16 @@ func mapReducePlan(dataset Dataset, config WorkflowConfig) workflow.MapReducePla
 	locate := func(task workflow.Descriptor) (workflow.MapPlacement, error) {
 		family, id, _ := strings.Cut(task.ID, ":")
 		place := func(phase, round int, name, kind, key string, routed bool) (workflow.MapPlacement, error) {
-			return workflow.MapPlacement{Stage: workflow.Stage{Phase: phase, Round: round, Name: name, Kind: kind}, Key: key, Routed: routed}, nil
+			return workflow.MapPlacement{
+				Stage: workflow.Stage{
+					Phase: phase,
+					Round: round,
+					Name:  name,
+					Kind:  kind,
+				},
+				Key:    key,
+				Routed: routed,
+			}, nil
 		}
 		group := func(phase int, name string, routed bool) (workflow.MapPlacement, error) {
 			offset := strings.LastIndex(id, ":level:")
@@ -64,22 +73,26 @@ func mapReducePlan(dataset Dataset, config WorkflowConfig) workflow.MapReducePla
 		}
 		return workflow.MapPlacement{}, fmt.Errorf("no map-reduce placement for %q", task.ID)
 	}
-	return workflow.MapReducePlan[TaskOutput]{Locate: locate, ShuffleTask: "membership", Shuffle: func(output TaskOutput) ([]workflow.KeyGroup, error) {
-		if output.Membership == nil {
-			return nil, fmt.Errorf("shuffle requires validated membership")
-		}
-		if err := dataset.ValidateClassification(*output.Membership); err != nil {
-			return nil, err
-		}
-		groups := groupDocuments(dataset, *output.Membership)
-		shuffled := make([]workflow.KeyGroup, 0, len(dataset.Topics))
-		for _, topic := range dataset.Topics {
-			inputs := []string{}
-			for _, document := range groups[topic.ID] {
-				inputs = append(inputs, "summarize:"+document)
+	return workflow.MapReducePlan[TaskOutput]{
+		Locate:      locate,
+		ShuffleTask: "membership",
+		Shuffle: func(output TaskOutput) ([]workflow.KeyGroup, error) {
+			if output.Membership == nil {
+				return nil, fmt.Errorf("shuffle requires validated membership")
 			}
-			shuffled = append(shuffled, workflow.KeyGroup{Key: topic.ID, Inputs: inputs})
-		}
-		return shuffled, nil
-	}}
+			if err := dataset.ValidateClassification(*output.Membership); err != nil {
+				return nil, err
+			}
+			groups := groupDocuments(dataset, *output.Membership)
+			shuffled := make([]workflow.KeyGroup, 0, len(dataset.Topics))
+			for _, topic := range dataset.Topics {
+				inputs := []string{}
+				for _, document := range groups[topic.ID] {
+					inputs = append(inputs, "summarize:"+document)
+				}
+				shuffled = append(shuffled, workflow.KeyGroup{Key: topic.ID, Inputs: inputs})
+			}
+			return shuffled, nil
+		},
+	}
 }

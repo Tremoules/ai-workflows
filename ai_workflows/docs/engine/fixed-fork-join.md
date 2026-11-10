@@ -33,7 +33,7 @@ executor does not modify Ollama settings, create models, or infer GPU utilizatio
 
 ## How the program reaches the executor
 
-1. [CLI run](../../engine/cmd/ai-workflows/main.go) resolves flags, loads and validates
+1. [CLI run](../../engine/cmd/ai-workflows/run.go) resolves flags, loads and validates
    input/configuration, probes read-only metadata, reserves the run directory and
    attaches a recorder. These setup steps remain outside workflow timing.
 2. [RunConfigured](../../engine/internal/analysis/run.go) begins workflow timing,
@@ -121,7 +121,7 @@ inserted immediately after their producer in definition order, exactly as in the
 other executors.
 
 Selection uses the shared `readyPolicy.choose` and
-[selectReady](../../engine/internal/workflow/worker.go) helpers with an
+[selectReady](../../engine/internal/workflow/priority.go) helpers with an
 executor-specific admissibility test:
 the fixed lane must be idle, and inference tasks also require available application
 inference capacity. FIFO selects the first admissible queued task. CriticalPath
@@ -255,8 +255,9 @@ before comparing them. Failure timing includes cooperative shutdown.
 ## Reused components and verification
 
 [worker.go](../../engine/internal/workflow/worker.go) shares lane creation,
-context/correlation handling, Run invocation, completion transport, joining and
-FIFO/critical-path selection with the persistent pool. Graph validation, task
+context/correlation handling, Run invocation, completion transport, and joining
+with the persistent pool. [priority.go](../../engine/internal/workflow/priority.go)
+provides their shared FIFO and critical-path selection. Graph validation, task
 descriptors, expansion, domain task construction, lexical algorithms, model
 transport, recorder and artifact writers are also shared. Region traversal,
 placement validation and lane-specific eligibility belong to the new executor.
@@ -291,7 +292,7 @@ selection through frozen domain placement, generic execution, observations and
 persistence. `analysis/forkjoin.go` maps sorted document IDs and configured topic
 indices to lanes; `workflow/forkjoin.go` validates complete placement tables and
 runs four explicitly joined regions. It reuses `Order`, `expandTasks`, `Describe`,
-the original task bodies and the shared `worker.go` runner/ready-policy selector.
+the original task bodies, the runner in `worker.go`, and the selector in `priority.go`.
 The persistent pool still has one worker lifetime and global load balancing.
 
 Region forks/joins are extra scheduling barriers, recorded separately from DAG

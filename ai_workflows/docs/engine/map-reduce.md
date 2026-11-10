@@ -63,7 +63,7 @@ parallelism `q` remains separate and is not inferred from either count.
 
 ## Application and package flow
 
-1. [CLI run](../../engine/cmd/ai-workflows/main.go) performs the existing
+1. [CLI run](../../engine/cmd/ai-workflows/run.go) performs the existing
    loading/configuration preflight, optional cost loading, read-only metadata and
    initial run-record reservation. Setup remains outside workflow timing.
 2. [RunConfigured](../../engine/internal/analysis/run.go) begins timing, sorts a
@@ -76,7 +76,7 @@ parallelism `q` remains separate and is not inferred from either count.
    scope. Only topic summary reducers are marked routed through the shuffle.
 4. [ExecuteMapReduceWithPolicy](../../engine/internal/workflow/mapreduce.go)
    constructs a coordinator-owned `mapReduceState` and invokes the shared
-   [executeConcurrent](../../engine/internal/workflow/pool.go). The public
+   [executeConcurrent](../../engine/internal/workflow/concurrent.go). The public
    `ExecuteMapReduce` API is its FIFO convenience wrapper.
 5. The common coordinator owns readiness, idle workers, admitted inference,
    graph expansion and output publication. The MapReduce controller validates

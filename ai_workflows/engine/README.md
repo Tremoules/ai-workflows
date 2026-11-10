@@ -2,7 +2,8 @@
 
 This directory is the Go module root. `cmd/` contains the executable entry point,
 `internal/` contains production packages, and `tests/` mirrors their structure.
-The module remains `ai_workflows`, so existing Go import paths are unchanged.
+The module is `ai_workflows`. [main.go](cmd/ai-workflows/main.go) handles
+process exit, and [run.go](cmd/ai-workflows/run.go) owns the CLI lifecycle.
 
 Run these commands from this directory:
 
