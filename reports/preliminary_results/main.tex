@@ -1,0 +1,128 @@
+% Build from this directory with:
+% latexmk -pdf main.tex
+% Find the proposal's bundled acmart class.
+\makeatletter
+\def\input@path{{../project_proposal/}}
+\makeatother
+\documentclass[sigplan]{acmart}
+\setkeys{acmart.cls}{balance=false}
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+\begin{document}
+\title{Preliminary Results: Parallel Scheduling Strategies for AI Workflows}
+\author{Tiago Tremoulet}
+\affiliation{%
+ \institution{
+  Programação Paralela e Concorrente \\
+  Mestrado em Engenharia Informática \\
+  Faculdade de Ciências, Universidade de Lisboa}
+}
+\email{fc60470@alunos.ciencias.ulisboa.pt}
+
+\begin{abstract}
+A Go engine runs two document-analysis topologies with four executors, combining CPU lexical analysis and local inference. Two FIFO pilots compared executors on a stress workload and topologies on a common corpus. Early measurements identified Ollama inference as the main bottleneck and motivated a separate investigation of inference concurrency.
+\end{abstract}
+
+\pagestyle{plain}
+\maketitle
+
+\section{Topic and Motivation}
+AI workflows coordinate model calls and other tasks in a directed acyclic graph (DAG). Dependencies, task duration and shared resources limit usable parallelism~\cite{graham1969}. In agent and AI workflows, doing deterministic work on the CPU can avoid model calls or reduce the text sent to them, saving time, tokens and inference costs. This original-data study uses a Go engine to examine scheduling in a document-analysis workflow that combines lexical analysis and model inference.
+
+\section{Research Questions}
+\noindent\textbf{RQ1.} How does worker count affect makespan and efficiency? \textbf{H1.} Gains diminish when dependencies or inference capacity limit concurrency.
+
+\noindent\textbf{RQ2.} How do FIFO and critical-path priority compare when task durations differ? \textbf{H2.} Priority can help when long dependency paths compete for execution capacity.
+
+\noindent\textbf{RQ3.} How does topology affect scheduling gains? \textbf{H3.} Wider ready sets create more opportunities for concurrent work. Hierarchical aggregation can also change the number and size of requests.
+
+\section{Workflow and Implementation}
+\noindent\textbf{Lexical analysis.} Go tokenizes source text, counts terms and reduces document frequencies across the corpus. TF--IDF weights terms by their frequency within a document and their rarity across documents. Sparse document vectors feed topic keyword rankings and cosine-similarity comparisons for overlapping documents and possible duplicates. This branch adds useful report output and CPU work that can overlap with model inference.
+
+\newpage
+\noindent\textbf{Semantic analysis.} Ollama classifies and summarizes documents. T1 (topic fan-out/fan-in DAG) summarizes whole documents and combines them by topic. T2 (nested hierarchical DAG) summarizes chunks and combines them first by document, then by topic. In both, classification releases that document's summary work. Topic aggregation waits for finalized membership and its required summaries. The report joins the semantic and lexical outputs.
+
+\noindent\textbf{Executors.} Sequential runs one task at a time. The persistent worker pool (master--worker) dispatches globally ready tasks to reusable goroutines. Fixed fork--join assigns tasks to fixed lanes with explicit joins. MapReduce uses stages and a keyed shuffle for summary aggregation. Coordinators use channels to dispatch work and collect completions.
+
+\noindent\textbf{Policies.} FIFO takes the earliest admissible task. Critical-path priority adapts HEFT's upward rank~\cite{topcuoglu2002} by adding estimated task cost to the greatest successor rank. It forecasts unresolved paths until topic membership is known. Both policies respect dependencies and resource limits.
+
+\section{Experimental Setup and Metrics}
+Both pilots used FIFO. The model was \texttt{qwen3:4b-instruct}, quantized to Q4\_K\_M, with temperature zero. The large fixture has 20 documents across five topics and ran on T1 and T2. The stress fixture adds one 100\,kB document to the same corpus and ran on T2 to test uneven work.
+
+Worker count caps active Go tasks, including CPU work and model calls. The client inference limit caps outstanding calls to the four-slot Ollama server. Concurrent executors used four workers on the large fixture and ten on the stress fixture, with a client limit of four in both. Sequential used one worker and a client limit of one.
+
+The Go recorder timestamps tasks and requests and protects shared events with a mutex. Makespan includes scheduling, task execution, inference waits and report construction. Setup and file writes are timed separately. Traces capture ready and dispatch times, request overlap and Ollama's token and cache counters. Speedup divides the sequential median by the parallel median for a matched workload. Efficiency divides speedup by worker count.
+
+\clearpage
+\section{Preliminary Results}
+The pilots ran on a MacBook Pro with an Apple M6 chip, a 12-core CPU, a 12-core integrated GPU, and 24 GB of unified memory. Ollama ran locally using Metal. Go ran with \texttt{GOMAXPROCS=12}. Background load and prompt-cache state were uncontrolled. Both comparisons used untimed full-workload warm-ups. The stress pilot reversed executor order in its second round. The large-fixture pilot used three mixed-order rounds per topology, with T1 and T2 in separate blocks, so load and cache state could drift between them.
+
+\begin{table}[H]
+  \caption{Workflow makespan in seconds. The stress pilot shows individual runs. The large-fixture pilot shows medians across three runs per topology.}
+  \label{tab:pilot-makespan}
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{21 docs (stress)} & \multicolumn{2}{c}{20 docs (medians)} \\
+    \cmidrule(lr){2-3}\cmidrule(l){4-5}
+    Executor & Run 1 & Run 2 & T1 & T2 \\
+    \midrule
+    Sequential       & 180.9 & 170.1 & 78.3 & 164.3 \\
+    Persistent pool  &  92.4 & 102.4 & 31.2 &  59.0 \\
+    Fixed fork--join & 131.4 & 122.9 & 32.5 &  60.2 \\
+    MapReduce        & 113.8 &  93.1 & 32.3 &  61.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent\textbf{Stress pilot.} How do the executors handle one long document?
+All four ran T2 and completed 72 model requests per run. The pool was fastest in the first round and MapReduce in the second. The faster executor reused about 9,000 to 10,000 more prompt tokens in each round, which could help explain the reversal. Fixed fork--join was slower in both rounds. For the long document, its fixed lane kept one request in flight at a time, while the pool and MapReduce reached four. The sequential baseline used one worker and allowed one model call in flight. The concurrent executors used more workers and allowed four calls in flight. Any speedup over Sequential therefore measures the combined effect of parallel workflow execution and increased inference concurrency.
+
+\noindent\textbf{Large-fixture pilot.} What changes from T1 to T2?
+On the same 20 documents, the lexical work was identical. T2 split each document into two chunks, increasing model requests from 45 to 85 and total tasks from 98 to 138. T2's median makespan was 1.85 to 2.10 times T1's across the four executors. These timings reflect both the extra inference work and the changed dependencies. On the 20-document corpus, the three concurrent executors' T2 medians were within 2.2\,s of each other (59.0--61.2\,s). The gap was wider in the stress pilot, where fixed fork--join was slower in both rounds. This pattern suggests that executor choice may matter more when work is uneven. This motivates a controlled comparison of FIFO and critical-path priority on both workloads. The pilots used FIFO throughout, so the effect of priority remains open. In both pilots, every run completed and matched the expected topic assignments. Summary quality remains to be assessed.
+
+\newpage
+\section{Provisional Conclusions and Next Steps}
+In the initial trials, the client inference limit was fixed at one and adding Go workers barely changed makespan. That prompted a one-off timing breakdown of a sequential stress run (Table~\ref{tab:stress-breakdown}). Ollama evaluation accounted for most of the measured time in this run. A subsequent exploratory sweep kept worker count fixed and found that allowing more concurrent model calls reduced makespan.
+
+\begin{table}[H]
+  \caption{Accumulated times from a separate sequential T2 stress run with one Ollama slot. The Go figure sums task wall times. Ollama reports its own evaluation durations.}
+  \label{tab:stress-breakdown}
+  \centering
+  \small
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    Work measured & Total time \\
+    \midrule
+    Go CPU tasks (prep, TF--IDF, 210 pairs) & 4.183\,ms \\
+    Ollama prompt evaluation & 42.836\,s \\
+    Ollama output generation & 124.048\,s \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The pilots verified end-to-end execution. Request counts, prompt-cache reuse and per-document overlap helped explain makespan. On a controlled host, sweep client limits and Ollama slots to minimize makespan. For each executor, distinguish concurrent inference from server queueing. These settings should also account for GPU compute capacity and available memory, as hardware limitations may constrain effective inference concurrency.
+
+Then hold the inference settings fixed and vary Go workers, guided by the logical CPU count and \texttt{GOMAXPROCS}. Retain Sequential and test all executors at client limit one. The current timings give only a coarse breakdown. To assess the impact on CPU work, measure Go CPU-task execution, inference waits and Ollama's prompt and generation times as distinct quantities. Calibrate critical-path costs separately. For RQ2, vary only the policy within each topology and executor, fixing workload, workers, client limit and Ollama slots. More combinations should be tested to identify optimal configurations. Use consistent warm-ups and cache conditions, mix run order and repeat trials. Report median makespan and interquartile range.
+
+\addvspace{\baselineskip}
+\noindent\textbf{Use of AI tools.} Codex assisted with implementation and with report structure, wording and LaTeX. The requirements were specified from the start, and implementation guidance was provided throughout development. The code was then reviewed to check that it followed the intended patterns.
+
+\begin{thebibliography}{2}
+\bibitem[Graham(1969)]{graham1969}
+Ronald L. Graham. 1969.
+\newblock Bounds on Multiprocessing Timing Anomalies.
+\newblock \emph{SIAM J. Appl. Math.} 17, 2 (1969), 416--429.
+\newblock \href{https://doi.org/10.1137/0117039}{doi:10.1137/0117039}.
+
+\bibitem[Topcuoglu et~al.(2002)]{topcuoglu2002}
+Haluk Topcuoglu, Salim Hariri, and Min-You Wu. 2002.
+\newblock Performance-Effective and Low-Complexity Task Scheduling for Heterogeneous Computing.
+\newblock \emph{IEEE Trans. Parallel Distrib. Syst.} 13, 3 (2002), 260--274.
+\newblock \href{https://doi.org/10.1109/71.993206}{doi:10.1109/71.993206}.
+
+\end{thebibliography}
+\end{document}
