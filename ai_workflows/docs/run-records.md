@@ -203,7 +203,8 @@ document/topic naming convention.
 
 ## Comparisons, tests, and remaining work
 
-See the [measurement strategy](measurement-strategy.md) for the benchmark protocol.
+See the [measurement strategy](measurement-strategy.md) for the benchmark protocol
+and the [performance review](metrics/README.md) for results from the live pilots.
 
 Current runs are labelled `development` with `residency_protocol=uncontrolled`.
 They do not automatically warm the model or subtract model loading after the fact.

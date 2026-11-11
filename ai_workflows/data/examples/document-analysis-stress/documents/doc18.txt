@@ -1,0 +1,21 @@
+Membrane treatment review
+
+A treatment plant evaluates how often to clean filtration membranes when raw-water conditions vary. Staff compare incoming water measurements with treated-water flow and the pressure difference across the membrane units. They retain the original observations rather than combining all days into a single performance number.
+
+The operating plan defines a conservative response to abnormal readings. A sensor alert calls for confirmation from a second observation or a review of the recent maintenance log. Operators document manual interventions and keep records of which measurement points were unavailable. That practice makes the record useful even when equipment is replaced or the layout changes.
+
+The final review compares options using both routine costs and the expected improvement in reliability. It specifies who will inspect each device and how staff will report a suspected leak, blockage, or sampling error. Water savings are expressed over a stated interval with the underlying assumptions visible. The review retains the evidence needed to revisit the estimate in a later season.
+
+The evaluation tracks the water needed for cleaning and the production lost during each interruption. The team checks whether cleaning restores the prior performance under comparable feed-water conditions. Operators record any change in membrane age or operating settings that could explain a difference independent of the cleaning interval.
+
+The site water balance estimates inflow, consumption, storage change, and discharge over the same period. Readings recorded on different schedules must be aligned before they can be compared. Staff enter manual observations with their time and location. A large unexplained difference is treated as a reason to check the instruments and the process assumptions before assigning a cause.
+
+Flow varies with weather, operating hours, and maintenance activity. The project sets aside intervals when the system was shut down or intentionally flushed. Such intervals can be valuable for diagnosis but can distort a comparison of normal daily demand. Records distinguish water delivered to the site from water that actually reached the point of use.
+
+Water quality and water volume require separate checks. An increase in available volume does not guarantee suitability for a particular use. Staff describe how each sample was collected and whether it represents incoming water, water held in storage, or water leaving the system. The monitoring plan includes rules for repeating a reading when an instrument has recently been serviced.
+
+The trial record brings together feed-water observations, membrane pressure difference, and net treated volume. Each observation is entered at the time it is made and carries a note about the conditions under which it was taken. Staff reserve a separate entry for a period of variable raw-water conditions. They use that interval to test the limits of their interpretation and identify observations that would be misleading if only a daily average were reported. A second reviewer checks that production losses during cleaning remain in the calculation before accepting the interpretation.
+
+For the follow-up, the team schedules a reference period and a comparable observation period with the proposed change in place. The reference uses the existing arrangements at the site. If the conditions cannot be reproduced closely enough, both sets of observations remain in the record and the difference is described explicitly. The purpose is to see whether the proposed change addresses the original problem while ordinary service continues. The team records which checks could be completed with existing equipment and which required a separate visit.
+
+The evaluation closes with a review of the assumptions behind the site recommendation. The coordinator checks the dates, whether the recorded conditions were typical, and whether an independent observation supports the main conclusion. The summary includes the ordinary operating conditions, the exception represented by a period of variable raw-water conditions, and the remaining uncertainties. A later team can use the original records to revisit the recommendation after seasonal changes, equipment replacement, or a change in how the site is used.

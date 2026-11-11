@@ -1,0 +1,29 @@
+{
+  "topics": [
+    {
+      "id": "renewable_energy",
+      "name": "Renewable energy",
+      "description": "Generation and storage of electricity from solar, wind, and other replenishable sources."
+    },
+    {
+      "id": "computer_networks",
+      "name": "Computer networks",
+      "description": "Protocols and infrastructure for transmitting data between computing devices."
+    },
+    {
+      "id": "water_management",
+      "name": "Water management",
+      "description": "Monitoring, conservation, treatment, storage, and distribution of freshwater."
+    },
+    {
+      "id": "public_transit",
+      "name": "Public transit",
+      "description": "Scheduled passenger transport, service planning, reliability, and accessibility."
+    },
+    {
+      "id": "museum_conservation",
+      "name": "Museum conservation",
+      "description": "Preventive care, environmental monitoring, and documentation of museum collections."
+    }
+  ]
+}

@@ -240,6 +240,7 @@ output/
   shared implementation and source references.
 - [Internal packages](engine/internal/README.md): ownership and execution boundaries.
 - [Run records](docs/run-records.md): schema, timing boundaries, and comparison limits.
+- [Performance review](docs/metrics/README.md): live Ollama pilots, cache audits, and recorder overhead.
 - [Testing guide](engine/tests/README.md): mirrored suites, fixtures, and coverage commands.
 - [Lexical algorithm](engine/internal/lexical/README.md): exact v1 rules and limitations.
 - [Mixed-workload contract](docs/mixed-workload.md): CPU/inference dependencies.
@@ -247,6 +248,8 @@ output/
 - [Experimental strategy](docs/strategy.md): three parallel executors plus sequential, 48-configuration core,
   three evaluation tracks, and model pilots; no experiments are implemented yet.
 - [Dataset](data/examples/document-analysis/README.md): source provenance and answer key.
+- [Larger dataset](data/examples/document-analysis-large/README.md): 20 documents across five topics for workload comparisons.
+- [Stress dataset](data/examples/document-analysis-stress/README.md): the same 20 documents plus a 100 KB report for T2 chunking.
 
 ## Checks
 

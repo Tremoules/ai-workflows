@@ -1,0 +1,88 @@
+{
+  "assignments": [
+    {
+      "document_id": "doc01",
+      "topic_id": "renewable_energy"
+    },
+    {
+      "document_id": "doc02",
+      "topic_id": "computer_networks"
+    },
+    {
+      "document_id": "doc03",
+      "topic_id": "water_management"
+    },
+    {
+      "document_id": "doc04",
+      "topic_id": "public_transit"
+    },
+    {
+      "document_id": "doc05",
+      "topic_id": "museum_conservation"
+    },
+    {
+      "document_id": "doc06",
+      "topic_id": "renewable_energy"
+    },
+    {
+      "document_id": "doc07",
+      "topic_id": "computer_networks"
+    },
+    {
+      "document_id": "doc08",
+      "topic_id": "water_management"
+    },
+    {
+      "document_id": "doc09",
+      "topic_id": "public_transit"
+    },
+    {
+      "document_id": "doc10",
+      "topic_id": "museum_conservation"
+    },
+    {
+      "document_id": "doc11",
+      "topic_id": "renewable_energy"
+    },
+    {
+      "document_id": "doc12",
+      "topic_id": "computer_networks"
+    },
+    {
+      "document_id": "doc13",
+      "topic_id": "water_management"
+    },
+    {
+      "document_id": "doc14",
+      "topic_id": "public_transit"
+    },
+    {
+      "document_id": "doc15",
+      "topic_id": "museum_conservation"
+    },
+    {
+      "document_id": "doc16",
+      "topic_id": "renewable_energy"
+    },
+    {
+      "document_id": "doc17",
+      "topic_id": "computer_networks"
+    },
+    {
+      "document_id": "doc18",
+      "topic_id": "water_management"
+    },
+    {
+      "document_id": "doc19",
+      "topic_id": "public_transit"
+    },
+    {
+      "document_id": "doc20",
+      "topic_id": "museum_conservation"
+    },
+    {
+      "document_id": "doc21",
+      "topic_id": "public_transit"
+    }
+  ]
+}

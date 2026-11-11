@@ -1,0 +1,21 @@
+Cross-town bus headways
+
+A busy cross-town bus route sees vehicles arrive in groups during the afternoon. Transit staff use vehicle location records to compare the spacing at the start of the route with spacing at busy intermediate stops. They examine where uneven boarding demand makes the leading bus slower and the following bus catch up.
+
+Passenger counts are collected by direction and time of day. A crowded trip can be followed by a lightly loaded trip if headways are irregular. Averaging those trips alone can conceal the wait experienced by passengers. The review compares both the distribution of waits and the number of people who had difficulty boarding at the busiest stops.
+
+A proposed timetable needs sufficient time for the vehicle to turn around and for the driver to complete required checks. The planning team models the full sequence of trips assigned to a vehicle. It identifies which late trips can affect later departures and where a small amount of recovery time might improve the whole service instead of shifting delays downstream.
+
+The service plan tests guidance based on spacing at two control points. Planners compare passenger waits and trip times before and after the trial. They also assess the effect on connections, since a more even service can improve expected waits while changing the time a particular passenger reaches a transfer stop.
+
+Accessibility is evaluated from the passenger's route to and through the stop. The team records crossing distances, usable boarding space, and whether transfer information is visible at the point where a passenger needs to make a decision. A reliable timetable can still be difficult to use when the physical transfer path takes longer than the schedule allows.
+
+The evaluation sets a period for observing the change after implementation. School terms, events, and road works are recorded because they can affect both demand and running time. Staff retain the timetable version used in the calculation and explain how incomplete vehicle observations were handled. The final review includes both operating costs and passenger experience.
+
+The service planner compares actual departure and arrival times with the published timetable. A delay at one stop can grow or shrink as the vehicle moves along the route, so the analysis retains observations at multiple locations. Staff distinguish scheduled running time from time spent boarding passengers and from time reserved at the end of the route.
+
+The trial record brings together bus headways, boarding counts, and travel time between control points. Each observation is entered at the time it is made and carries a note about the conditions under which it was taken. Staff reserve a separate entry for an afternoon with uneven passenger demand. They use that interval to test the limits of their interpretation and identify observations that would be misleading if only a daily average were reported. A second reviewer checks that regular service can be compared with a bunched sequence before accepting the interpretation.
+
+For the follow-up, the team schedules a reference period and a comparable observation period with the proposed change in place. The reference uses the existing arrangements at the site. If the conditions cannot be reproduced closely enough, both sets of observations remain in the record and the difference is described explicitly. The purpose is to see whether the proposed change addresses the original problem while ordinary service continues. The team records which checks could be completed with existing equipment and which required a separate visit.
+
+The evaluation closes with a review of the assumptions behind the site recommendation. The coordinator checks the dates, whether the recorded conditions were typical, and whether an independent observation supports the main conclusion. The summary includes the ordinary operating conditions, the exception represented by an afternoon with uneven passenger demand, and the remaining uncertainties. A later team can use the original records to revisit the recommendation after seasonal changes, equipment replacement, or a change in how the site is used.

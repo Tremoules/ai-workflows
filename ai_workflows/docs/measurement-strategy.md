@@ -6,6 +6,53 @@ live task output. The configuration and timing summaries print after artifact
 finalization. Without the flag, the CLI shows live task progress and leaves
 elapsed-time fields null.
 
+The [performance review](metrics/README.md) summarizes the pilots and explains
+which comparisons support conclusions about inference concurrency and cache reuse.
+
+## Pilot runner
+
+From the `ai_workflows` directory that contains `engine/`, use Python 3.8+
+and Go to run a pilot. Use a new output directory for each campaign.
+
+```sh
+python3 scripts/pilot-benchmark.py --output output/pilots/t1-executors \
+  --topology T1 --rounds 3 --workers 4
+
+python3 scripts/pilot-benchmark.py --output output/pilots/t1-pool-sweep \
+  --topology T1 --rounds 3 --workers 4 \
+  --sweep-executor masterWorker --inference-limits 1 2 4
+```
+
+The runner builds one binary per campaign and runs one CLI process at a time.
+It shuffles each round with a recorded seed. The executor comparison uses FIFO
+and defaults to one client inference slot across all four executors.
+`--parallel-inference-limit` sets the same client limit for the three concurrent
+executors while keeping sequential at one worker and one inference slot.
+Use the fixed-limit comparison to study scheduling under the same admission
+limit. Use the mixed-limit comparison to measure end-to-end gains over
+sequential and compare the three concurrent executors under identical limits.
+The sweep holds executor and worker count fixed. Use `--dataset`, `--model`, and
+`--ollama-url` to set common inputs explicitly.
+
+Each attempt keeps its console log and any run artifacts. The
+`pilot-summary.json` file stores commands, outcomes, median makespans, IQRs, and
+speedups from matched rounds. It flags differences in recorded controls, observed
+residency, assignments, task counts by family, request counts, and token totals
+when coverage is complete. Unknown residency or incomplete token coverage is
+flagged separately. Speedup uses matching rounds against sequential, or against
+limit 1 for a sweep, and is null when no rounds match. A workload mismatch stays
+visible even when the CLI run succeeded.
+
+The default residency mode is `uncontrolled`. Set `--expect-residency resident`
+or `--expect-residency unloaded` to require the recorded state before each workflow.
+Arrange that state before running. The runner only checks it. Failed or
+ineligible attempts remain in the output and cause a nonzero exit status.
+
+These campaigns are marked `purpose: "pilot"` and
+`for_final_verdict: false` in the summary. Use them to check the procedure
+on the current machine. Keep the final comparison on the intended benchmark
+host under controlled load, with output quality checked separately.
+
 ## Run a matched comparison
 
 Build one binary from the engine directory and use it for every repetition.
@@ -71,14 +118,18 @@ can matter when tasks are short. Keep instrumentation identical across the
 executor runs you compare. Ordinary runs also print per-task progress, so
 comparing them to `-metrics` runs changes two things at once.
 
-If recorder overhead could change the comparison, measure it separately with a
-quiet harness. Time the same `RunConfigured` call boundary with progress disabled
-in both cases, alternating between a context with a recorder and a context without
-one. Use identical inputs and a controlled generator if you need repeatable
-inference behavior. Compare the harness timings against each other. Its outer
-timer includes result collection, which the manifest's success makespan excludes.
-If the overhead is material, use a quiet makespan-only mode for headline results
-and full traces for diagnosis. That mode is a follow-up to add if needed.
+From `engine/`, compare recorder-on and recorder-off sub-benchmarks for each
+executor with a fixed dataset and deterministic generator.
+
+```sh
+go test ./tests/internal/analysis -run '^$' -bench '^BenchmarkRecorderOverhead$' -count=5
+```
+
+Both modes use the same outer `RunConfigured` timing boundary and disable live
+progress. The timer includes result collection. The fixture exercises workflow
+recording without HTTP, so this benchmark does not measure Ollama request
+observation or prompt hashing. If recorder overhead materially changes the
+comparison, a quiet makespan-only mode remains a possible follow-up.
 
 See the [run-record guide](run-records.md) for the persisted fields and the
 [code walkthrough](engine/code-walkthrough.md#7-shared-metrics-events-clocks-ownership-and-aggregates)

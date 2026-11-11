@@ -1,0 +1,21 @@
+Tram stop accessibility
+
+A city reviews access to two tram platforms near a medical center. Staff document boarding levels, crossing times, the availability of seating, and how passengers locate the correct platform. The study includes observations of passengers using mobility aids during ordinary service.
+
+A proposed timetable needs sufficient time for the vehicle to turn around and for the driver to complete required checks. The planning team models the full sequence of trips assigned to a vehicle. It identifies which late trips can affect later departures and where a small amount of recovery time might improve the whole service instead of shifting delays downstream.
+
+Accessibility is evaluated from the passenger's route to and through the stop. The team records crossing distances, usable boarding space, and whether transfer information is visible at the point where a passenger needs to make a decision. A reliable timetable can still be difficult to use when the physical transfer path takes longer than the schedule allows.
+
+The design team compares a small platform adjustment with moving the crossing to a different location. It assesses how each option changes the time between reaching the stop and boarding a tram. Planners retain sight-line and crossing observations alongside the timetable so service decisions account for the actual pedestrian route.
+
+The evaluation sets a period for observing the change after implementation. School terms, events, and road works are recorded because they can affect both demand and running time. Staff retain the timetable version used in the calculation and explain how incomplete vehicle observations were handled. The final review includes both operating costs and passenger experience.
+
+The service planner compares actual departure and arrival times with the published timetable. A delay at one stop can grow or shrink as the vehicle moves along the route, so the analysis retains observations at multiple locations. Staff distinguish scheduled running time from time spent boarding passengers and from time reserved at the end of the route.
+
+Passenger counts are collected by direction and time of day. A crowded trip can be followed by a lightly loaded trip if headways are irregular. Averaging those trips alone can conceal the wait experienced by passengers. The review compares both the distribution of waits and the number of people who had difficulty boarding at the busiest stops.
+
+The trial record brings together crossing time, boarding clearance, and time from the entrance to the tram platform. Each observation is entered at the time it is made and carries a note about the conditions under which it was taken. Staff reserve a separate entry for a busy period at the medical center. They use that interval to test the limits of their interpretation and identify observations that would be misleading if only a daily average were reported. A second reviewer checks that the assessment includes passengers who need more time to cross before accepting the interpretation.
+
+For the follow-up, the team schedules a reference period and a comparable observation period with the proposed change in place. The reference uses the existing arrangements at the site. If the conditions cannot be reproduced closely enough, both sets of observations remain in the record and the difference is described explicitly. The purpose is to see whether the proposed change addresses the original problem while ordinary service continues. The team records which checks could be completed with existing equipment and which required a separate visit.
+
+The evaluation closes with a review of the assumptions behind the site recommendation. The coordinator checks the dates, whether the recorded conditions were typical, and whether an independent observation supports the main conclusion. The summary includes the ordinary operating conditions, the exception represented by a busy period at the medical center, and the remaining uncertainties. A later team can use the original records to revisit the recommendation after seasonal changes, equipment replacement, or a change in how the site is used.
