@@ -19,8 +19,6 @@ import (
 // run configures one execution and run record. Relative paths are resolved
 // against the current directory; examples assume the ai_workflows/engine module root.
 func run() error {
-	setupStart := time.Now()
-
 	datasetPath := flag.String("dataset", "../data/examples/document-analysis", "Directory containing topics.json and documents/*.txt")
 	outputPath := flag.String("output", "../output/runs", "Parent directory for successful run artifacts")
 
@@ -48,7 +46,11 @@ func run() error {
 	pairBatch := flag.Int("pair-batch-size", lexicalDefaults.PairBatchSize, "Unique document comparisons per CPU task")
 	maxPairs := flag.Int("max-pairs", lexicalDefaults.MaxReportedPairs, "Maximum highest-scoring pairs retained in reports")
 
+	measure := flag.Bool("metrics", false, "Collect workflow metrics and suppress live task output")
+
 	flag.Parse()
+
+	setupStart := time.Now()
 	if flag.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", flag.Args())
 	}
@@ -105,7 +107,7 @@ func run() error {
 		MaxTokens: *maxTokens,
 		Timeout:   timeout.String(),
 	}
-	config, err := runrecord.Resolve(workflowConfig, lexicalConfig, inference, *datasetPath, *outputPath, os.Args[1:])
+	config, err := runrecord.Resolve(workflowConfig, lexicalConfig, inference, *datasetPath, *outputPath, os.Args[1:], *measure)
 	if err != nil {
 		return err
 	}
@@ -115,7 +117,6 @@ func run() error {
 		return err
 	}
 
-	recorder := metrics.New(nil)
 	writer, err := runrecord.Create(runrecord.Manifest{
 		Identity:    runrecord.Identity{StartedAt: setupStart.UTC()},
 		Config:      config,
@@ -123,12 +124,29 @@ func run() error {
 		Software:    software,
 		Environment: environment,
 		Backend:     backend,
-		Metrics:     runrecord.Measurements{Snapshot: recorder.Snapshot()},
 	})
 	if err != nil {
 		return err
 	}
 
+	var recorder *metrics.Recorder
+	var progress func(string)
+	var setupElapsed time.Duration
+	if *measure {
+		recorder = metrics.New(nil)
+		ctx = metrics.WithRecorder(ctx, recorder)
+		setupElapsed = time.Since(setupStart)
+	} else {
+		progress = func(id string) { fmt.Println("Running", id) }
+	}
+	result, workflowError := analysis.RunConfigured(ctx, dataset, client, config.Lexical, config.Workflow, progress)
+	var snapshot metrics.Snapshot
+	if recorder != nil {
+		snapshot = recorder.Snapshot()
+	}
+	finalError := writer.Finalize(result, snapshot, workflowError, setupElapsed)
+
+	// Print after the setup, workflow, and artifact-save intervals have ended.
 	fmt.Printf("Mixed %s workflow, executor %s: %d documents, %d topics, model %s\n", workflowConfig.Topology, workflowConfig.Executor, len(dataset.Documents), len(dataset.Topics), *modelName)
 	fmt.Printf("Execution: workers=%d inference-limit=%d\n", config.Workflow.Workers, config.Workflow.InferenceLimit)
 	fmt.Printf("Policy: %s; cost profile: %s\n", config.Workflow.Policy, config.Workflow.CostProfile.Name)
@@ -137,11 +155,6 @@ func run() error {
 	fmt.Printf("CPU: top-terms=%d overlap=%.3f duplicate=%.3f pair-batch=%d max-pairs=%d\n", config.Lexical.TopTerms, config.Lexical.OverlapThreshold, config.Lexical.DuplicateThreshold, config.Lexical.PairBatchSize, config.Lexical.MaxReportedPairs)
 	fmt.Printf("Run directory: %s\n", writer.Directory)
 
-	setupElapsed := time.Since(setupStart)
-	ctx = metrics.WithRecorder(ctx, recorder)
-	result, workflowError := analysis.RunConfigured(ctx, dataset, client, config.Lexical, config.Workflow, func(id string) { fmt.Println("Running", id) })
-	snapshot := recorder.Snapshot()
-	finalError := writer.Finalize(result, snapshot, workflowError, setupElapsed)
 	duration := snapshot.WorkflowMakespanNS
 	if workflowError != nil {
 		duration = snapshot.TimeToFailureNS

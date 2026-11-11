@@ -166,7 +166,9 @@ func (s *mapReduceState[V]) accept(tasks []Task[V], producer *Task[V], value V, 
 				inputs[id] = v
 			}
 			groups[group.Key] = inputs
-			audit = append(audit, metrics.ShuffleGroup{Key: group.Key, Inputs: append([]string{}, group.Inputs...)})
+			if s.recorder != nil {
+				audit = append(audit, metrics.ShuffleGroup{Key: group.Key, Inputs: append([]string{}, group.Inputs...)})
+			}
 		}
 	}
 	if groups != nil {

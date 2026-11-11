@@ -26,8 +26,11 @@ func SystemPromptSHA256() string { return fmt.Sprintf("%x", sha256.Sum256([]byte
 // classification output; nil requests normal text. Domain validation still
 // belongs to the workflow, even when the backend enforces a schema.
 func (c *Client) Generate(ctx context.Context, prompt string, schema json.RawMessage) (answer string, requestError error) {
-	observation := metrics.BeginRequest(ctx, fmt.Sprintf("%x", sha256.Sum256([]byte(systemPrompt+"\n"+prompt))))
-	defer func() { observation.End(requestError) }()
+	var observation *metrics.RequestObservation
+	if metrics.FromContext(ctx) != nil {
+		observation = metrics.BeginRequest(ctx, fmt.Sprintf("%x", sha256.Sum256([]byte(systemPrompt+"\n"+prompt))))
+		defer func() { observation.End(requestError) }()
+	}
 	// Never silently shorten a document or drop a topic's summaries. Budget UTF-8
 	// bytes as a conservative input proxy while a model-specific tokenizer is absent.
 	budget := c.contextSize - c.maxTokens - TemplateReserve

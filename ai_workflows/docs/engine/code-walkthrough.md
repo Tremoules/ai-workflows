@@ -155,6 +155,7 @@ The CLI uses the standard `flag` package. These are the complete current options
 | `-duplicate-threshold` | `0.9` | Minimum cosine score for duplicate candidates |
 | `-pair-batch-size` | `64` | Unique document comparisons per CPU pair task |
 | `-max-pairs` | `20` | Maximum retained globally ranked pairs |
+| `-metrics` | `false` | Collect timings and traces and suppress live task output |
 
 Implicit choices are temperature zero, nonstreaming generation, no application
 retries, no automatic warm-up, and a 512-unit template reserve in the byte-based
@@ -228,7 +229,7 @@ After successful loading, `signal.NotifyContext` attaches `os.Interrupt`
 handling to a background context. `defer stop()` releases that signal handling.
 The installed context begins at this point, not before flag parsing/file loading.
 
-The CLI constructs `analysis.InferenceSettings` and calls [Resolve](../../engine/internal/runrecord/config.go#L56).
+The CLI constructs `analysis.InferenceSettings` and calls [Resolve](../../engine/internal/runrecord/config.go#L58).
 That function records workflow/lexical/inference settings, absolute dataset/output
 paths, current working directory, and a copy of the original argument array. It
 adds implicit settings, version identifiers, system-prompt hash, the effective worker count,
@@ -288,9 +289,8 @@ from setup. Metadata absence is recorded without stopping otherwise valid work.
 
 ### 2.7 Reserve a run and write the initial manifest
 
-`metrics.New(nil)` creates a fresh recorder with `time.Now` as its clock.
-An initial empty snapshot, resolved settings, identity, inputs, and metadata go
-to [Create](../../engine/internal/runrecord/record.go#L29). It creates the output parent if necessary, reserves a
+Resolved settings, identity, inputs, and metadata go to
+[Create](../../engine/internal/runrecord/record.go#L29). It creates the output parent if necessary, reserves a
 unique `run-*` directory, assigns schema version 1 and the run ID, sets purpose
 `development`, and writes a manifest with workflow `running`, persistence
 `pending`, quality `not_evaluated`, and `run.json` as its only artifact path.
@@ -300,10 +300,11 @@ provides the earlier setup timestamp. Final timestamp is initially null. Initial
 write failure returns an error with the allocated directory, which can remain
 without a usable manifest. Invalid flags/input preflight never get this far.
 
-The CLI prints the configuration summary and run directory, captures setup
-elapsed time, attaches the recorder with `metrics.WithRecorder`, and invokes
-`analysis.RunConfigured`. The remainder of its normal return path is covered
-after the executor/topology/package walkthroughs.
+With `-metrics`, the CLI creates a recorder with `metrics.New(nil)`, attaches
+it with `metrics.WithRecorder`, captures setup elapsed time, and invokes
+`analysis.RunConfigured` with a nil progress callback. By default the CLI
+passes a callback that prints `Running <ID>` and skips timing and trace collection.
+Both modes collect task descriptors in `Result.Execution`.
 
 ## 3. Shared data and task contracts
 
@@ -548,8 +549,9 @@ version rather than treating changed logical work as a scheduler-only change.
 
 ### 6.2 Start a correlated request observation
 
-[Client.Generate](../../engine/internal/ollama/generate.go#L28) receives the task context, hashes the fixed system
-instruction plus newline plus actual domain prompt, and calls
+[Client.Generate](../../engine/internal/ollama/generate.go#L28) checks the task context
+for a recorder. When present, it hashes the fixed system instruction plus newline
+plus actual domain prompt, and calls
 `metrics.BeginRequest`. Deferred `End(requestError)` publishes the final accepted/
 error state on every ordinary return, including budget or request-encoding errors.
 The named return error is important: the deferred observer sees the returned cause.
@@ -634,8 +636,9 @@ registered task slice/index map, request slice/ID counter, terminal task ID,
 named milestone ID lists, final success/failure durations, and cancellation state.
 [New](../../engine/internal/metrics/recorder.go#L65) selects `time.Now` unless given an injectable clock. Clock reads
 from collector operations are serialized, supporting deterministic tests and
-concurrent observations. One recorder belongs to one run, not a reusable
-multi-run global singleton.
+concurrent observations. Each recorder belongs to one run. The CLI attaches
+one only with `-metrics` (default false). Direct Go callers can omit the recorder
+from their context to skip collecting observations.
 
 Private context-key types prevent accidental key collisions. [WithRecorder](../../engine/internal/metrics/recorder.go#L73)
 attaches the collector; [FromContext](../../engine/internal/metrics/recorder.go#L79) retrieves it or nil.
@@ -683,7 +686,8 @@ Request elapsed includes budget/encoding/client work after observation start.
 HTTP elapsed starts immediately before transport invocation and includes response
 reading/validation/body close; domain parsing afterwards is outside that client
 span. The initial prompt-hash calculation precedes request-observation start but
-remains within the enclosing task Run and workflow interval.
+remains within the enclosing task Run and workflow interval. With metrics
+disabled, the Ollama client skips per-request prompt hashing and observation.
 
 An observation handle is not shared across concurrent requests. The recorder
 itself is shared safely. Backend metadata GET probes use no generation observation
@@ -723,11 +727,17 @@ overlap, those sums can exceed makespan and cannot reconstruct it.
 
 | Metric | Included boundary | Exclusions/qualification |
 | --- | --- | --- |
-| `setup_ns` | From CLI setup start through metadata, identity, initial manifest, and configuration printing | Ends before workflow invocation; no model warm-up added |
+| `setup_ns` | After flag parsing through validation, input loading, metadata, fingerprinting, and the initial manifest write | Ends before workflow invocation |
 | `workflow_makespan_ns` | Configured workflow entry through report publication (sequential), worker joins (concurrent) | Null on failed/canceled runs; excludes setup and artifact persistence |
 | `time_to_failure_ns` | Workflow entry through returned failure/cancellation observation | Null on success |
 | `topic_summaries_ready_ns` | All expected topic roots completed | Secondary milestone, not full CPU/report completion |
 | `artifact_save_ns` | Attempt to encode/write successful domain artifacts | Null when not attempted; excludes final manifest serialization/write |
+
+With `-metrics`, the CLI emits console output after finalization and records
+`progress_logging: "disabled"`. In-memory instrumentation contributes to workflow
+elapsed time. Without `-metrics`, the manifest records `instrumentation: "disabled"`,
+and elapsed-time fields are null. See the
+[benchmark protocol](../measurement-strategy.md) for comparing executors.
 
 UTC timestamps identify start/end; elapsed durations use Go clock subtraction.
 Offsets/durations are integer nanoseconds even when console output formats them
@@ -827,7 +837,7 @@ server value; neither is inferred from the client machine's environment.
 
 ### 8.5 Write manifest and domain artifacts
 
-[Writer.write](../../engine/internal/runrecord/record.go#L119) JSON-encodes the manifest with indentation, creates a
+[Writer.write](../../engine/internal/runrecord/record.go#L128) JSON-encodes the manifest with indentation, creates a
 temporary sibling `.run-*.tmp`, writes a trailing newline, syncs/closes the file,
 then renames it to `run.json`. Deferred cleanup removes the temporary path if
 still present. If replacement fails, the earlier running record can remain.
@@ -847,8 +857,9 @@ The CLI instead uses the directory already reserved by `runrecord.Create`.
 
 ### 8.6 Finish console output and process status
 
-The CLI prints successful makespan or time-to-failure, completed/registered task
-counts, HTTP attempts, and accepted generation responses when timing is available.
+After finalization, the CLI prints the configuration and run directory. When
+timing is available, it also prints successful makespan or time-to-failure,
+completed/registered task counts, HTTP attempts, and accepted generation responses.
 It announces all three saved artifacts only when finalization returned no error.
 Any returned joined error reaches `main`, which prints it and exits with status 1.
 Generated binaries/output remain ignored by Git; committing source does not commit
@@ -1227,13 +1238,13 @@ its source, rather than implying semantic model-quality evaluation.
 | `number` | function | [line 115](../../engine/internal/metrics/recorder.go#L115) |
 | `Recorder.Register` | method | [line 118](../../engine/internal/metrics/recorder.go#L118) |
 | `StartTask` | function | [line 136](../../engine/internal/metrics/recorder.go#L136) |
-| `Recorder.Ready` | method | [line 150](../../engine/internal/metrics/recorder.go#L150) |
-| `Recorder.Capacity` | method | [line 166](../../engine/internal/metrics/recorder.go#L166) |
-| `Recorder.Dispatch` | method | [line 192](../../engine/internal/metrics/recorder.go#L192) |
-| `StartWorkerTask` | function | [line 204](../../engine/internal/metrics/recorder.go#L204) |
-| `RunFinished` | function | [line 218](../../engine/internal/metrics/recorder.go#L218) |
-| `TaskFinished` | function | [line 237](../../engine/internal/metrics/recorder.go#L237) |
-| `Recorder.Finish` | method | [line 262](../../engine/internal/metrics/recorder.go#L262) |
+| `Recorder.Ready` | method | [line 151](../../engine/internal/metrics/recorder.go#L151) |
+| `Recorder.Capacity` | method | [line 167](../../engine/internal/metrics/recorder.go#L167) |
+| `Recorder.Dispatch` | method | [line 193](../../engine/internal/metrics/recorder.go#L193) |
+| `StartWorkerTask` | function | [line 205](../../engine/internal/metrics/recorder.go#L205) |
+| `RunFinished` | function | [line 219](../../engine/internal/metrics/recorder.go#L219) |
+| `TaskFinished` | function | [line 238](../../engine/internal/metrics/recorder.go#L238) |
+| `Recorder.Finish` | method | [line 263](../../engine/internal/metrics/recorder.go#L263) |
 
 ### internal/metrics/request.go
 
@@ -1245,8 +1256,8 @@ its source, rather than implying semantic model-quality evaluation.
 | `BeginRequest` | function | [line 47](../../engine/internal/metrics/request.go#L47) |
 | `RequestObservation.Attempt` | method | [line 68](../../engine/internal/metrics/request.go#L68) |
 | `RequestObservation.Response` | method | [line 80](../../engine/internal/metrics/request.go#L80) |
-| `RequestObservation.Usage` | method | [line 83](../../engine/internal/metrics/request.go#L83) |
-| `RequestObservation.End` | method | [line 86](../../engine/internal/metrics/request.go#L86) |
+| `RequestObservation.Usage` | method | [line 87](../../engine/internal/metrics/request.go#L87) |
+| `RequestObservation.End` | method | [line 94](../../engine/internal/metrics/request.go#L94) |
 
 ### internal/metrics/snapshot.go
 
@@ -1289,7 +1300,7 @@ its source, rather than implying semantic model-quality evaluation.
 | --- | --- | --- |
 | `Config` | type | [line 14](../../engine/internal/runrecord/config.go#L14) |
 | `FixedConfig` | type | [line 32](../../engine/internal/runrecord/config.go#L32) |
-| `Resolve` | function | [line 56](../../engine/internal/runrecord/config.go#L56) |
+| `Resolve` | function | [line 58](../../engine/internal/runrecord/config.go#L58) |
 
 ### internal/runrecord/fingerprint.go
 
@@ -1326,7 +1337,7 @@ its source, rather than implying semantic model-quality evaluation.
 | `Writer` | type | [line 21](../../engine/internal/runrecord/record.go#L21) |
 | `Create` | function | [line 29](../../engine/internal/runrecord/record.go#L29) |
 | `Writer.Finalize` | method | [line 57](../../engine/internal/runrecord/record.go#L57) |
-| `Writer.write` | method | [line 119](../../engine/internal/runrecord/record.go#L119) |
+| `Writer.write` | method | [line 128](../../engine/internal/runrecord/record.go#L128) |
 
 ### internal/workflow/concurrent.go
 

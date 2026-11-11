@@ -131,18 +131,19 @@ func (r *Recorder) Register(id, resource string, dependencies []string) {
 	})
 }
 
-// StartTask sets request correlation on the context passed into Run. Progress
-// printing occurs before this hook, so it is in makespan but outside task Run.
+// StartTask records the start and sets request correlation on the context
+// passed into Run.
 func StartTask(ctx context.Context, id string) context.Context {
 	r := FromContext(ctx)
-	if r != nil {
-		r.mu.Lock()
-		if index, ok := r.indices[id]; ok {
-			r.tasks[index].StartedNS = number(r.offset())
-			r.tasks[index].Status = "running"
-		}
-		r.mu.Unlock()
+	if r == nil {
+		return ctx
 	}
+	r.mu.Lock()
+	if index, ok := r.indices[id]; ok {
+		r.tasks[index].StartedNS = number(r.offset())
+		r.tasks[index].Status = "running"
+	}
+	r.mu.Unlock()
 	return context.WithValue(ctx, taskKey{}, id)
 }
 

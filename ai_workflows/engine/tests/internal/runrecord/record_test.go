@@ -76,7 +76,7 @@ func config(t *testing.T, topology, input, output string) runrecord.Config {
 	workflow.ClassificationBytes = 64
 	lex := lexical.DefaultConfig()
 	lex.TopTerms = 5
-	cfg, err := runrecord.Resolve(workflow, lex, analysis.InferenceSettings{URL: "http://localhost:11434", Model: "fake", Context: 8192, MaxTokens: 1024, Timeout: "1m0s"}, input, output, []string{"-topology", topology})
+	cfg, err := runrecord.Resolve(workflow, lex, analysis.InferenceSettings{URL: "http://localhost:11434", Model: "fake", Context: 8192, MaxTokens: 1024, Timeout: "1m0s"}, input, output, []string{"-topology", topology}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestSuccessfulT1AndT2Records(t *testing.T) {
 			if record.Outcome.Workflow != "success" || record.Outcome.Persistence != "complete" || record.Outcome.Quality != "not_evaluated" || record.Identity.Purpose != "development" || record.Identity.FinishedAt == nil {
 				t.Fatalf("outcome: %+v", record)
 			}
-			if record.Metrics.WorkflowMakespanNS == nil || record.Metrics.TimeToFailureNS != nil || record.Metrics.SetupNS != 17 || record.Metrics.ArtifactSaveNS == nil || record.Metrics.Registered != len(result.Tasks) || record.Metrics.Completed != len(result.Tasks) {
+			if record.Metrics.WorkflowMakespanNS == nil || record.Metrics.TimeToFailureNS != nil || record.Metrics.SetupNS == nil || *record.Metrics.SetupNS != 17 || record.Metrics.ArtifactSaveNS == nil || record.Metrics.Registered != len(result.Tasks) || record.Metrics.Completed != len(result.Tasks) {
 				t.Fatal("missing/incorrect metrics")
 			}
 			if record.Metrics.ComparedPairs == nil || *record.Metrics.ComparedPairs != 1 || record.Metrics.AssignmentCount != 2 || record.Metrics.TopicSummariesReadyNS == nil {

@@ -6,11 +6,11 @@ remain future work. Scheduler observations are implemented.
 
 ## Files and lifecycle
 
-From `ai_workflows/engine/`, use the existing commands:
+From `ai_workflows/engine/`, use `-metrics` to record timings and traces:
 
 ```sh
-go run ./cmd/ai-workflows -executor sequential -topology T1
-go run ./cmd/ai-workflows -executor sequential -topology T2
+go run ./cmd/ai-workflows -metrics -executor sequential -topology T1
+go run ./cmd/ai-workflows -metrics -executor sequential -topology T2
 ```
 
 Each valid run reserves one directory after input/configuration preflight:
@@ -25,9 +25,9 @@ output/runs/run-<unique ID>/
 The initial `run.json` has workflow status `running` and persistence `pending`.
 After execution it is replaced with a final record, including on handled failure
 or cancellation. Invalid arguments/input preflight errors do not allocate a run.
-Console output prints the run directory, main settings, and a final elapsed/task/
-request summary. All resolved settings are in the manifest, not just the flags
-explicitly provided.
+The CLI prints the run directory and settings after finalization, with an
+elapsed/task/request summary when metrics are enabled. All resolved settings
+are in the manifest.
 
 Workflow success and persistence success are separate. A save failure does not
 turn a completed workflow into a model failure. A failed workflow keeps its
@@ -130,7 +130,7 @@ the run. Persisted duration/offset fields use integer nanoseconds. The nested
 
 | Metric | Boundary |
 | --- | --- |
-| `setup_ns` | CLI setup, loading/preflight, fingerprinting, metadata, initial manifest writing, and configuration printing before invocation |
+| `setup_ns` | After flag parsing through loading/preflight, fingerprinting, metadata, and the initial manifest write |
 | `workflow_makespan_ns` | Entry to configured workflow execution after CLI preflight, including repeated validation/canonicalization, graph construction/validation, all scheduled work and routing, through final report publication for sequential; through worker joins for concurrent executors |
 | `time_to_failure_ns` | Same execution start through observed failure/cancellation; successful makespan stays null |
 | `topic_summaries_ready_ns` | Secondary time until all expected topic roots complete, including empty-topic roots; null if unfinished/unregistered |
@@ -138,10 +138,16 @@ the run. Persisted duration/offset fields use integer nanoseconds. The nested
 
 Scheduled CPU preparation, lexical analysis, and T2 chunk planning are inside
 makespan. Source loading/metadata and artifact persistence are outside it. The
-terminal/join event excludes domain result collection after executor completion. Progress
-logging is consistently `per-task-stdout`; it contributes to makespan, not task Run
-spans. Timing around `go run` also measures build/tool overhead and is not this
-metric; use a prebuilt binary in future campaigns.
+terminal/join event excludes domain result collection after executor completion.
+With `-metrics`, the CLI records `instrumentation: "task-and-request-wall-events-v1"`
+and `progress_logging: "disabled"`. Console summaries follow finalization, outside
+all measured intervals. With metrics off (the default), it records
+`instrumentation: "disabled"` and `progress_logging: "per-task-stdout"`. Timings
+are null and task/request observations are absent. Zero observation counters in
+this mode carry no workload information. Domain counts such as compared pairs
+and validated assignments remain available when their tasks produce them.
+Timing around `go run` also measures build/tool overhead and is not this metric;
+use a prebuilt binary in future campaigns.
 
 ### Tasks, requests, and counters
 
@@ -196,6 +202,8 @@ The collector takes terminal/milestone IDs from the domain; it has no built-in
 document/topic naming convention.
 
 ## Comparisons, tests, and remaining work
+
+See the [measurement strategy](measurement-strategy.md) for the benchmark protocol.
 
 Current runs are labelled `development` with `residency_protocol=uncontrolled`.
 They do not automatically warm the model or subtract model loading after the fact.

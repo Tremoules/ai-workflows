@@ -109,13 +109,14 @@ singletons, and empty inputs. All plans and resolved dependencies are saved.
 
 ## Outputs
 
-The [run-record specification](docs/run-records.md) documents the implemented
-schema, metrics, measurement boundaries, and remaining benchmark work.
+Add `-metrics` to collect timings and traces with live task output disabled.
+See the [run-record specification](docs/run-records.md) for the schema and the
+[measurement strategy](docs/measurement-strategy.md) for comparing executors.
 
 Every successful run creates a new `../output/runs/run-*/` directory:
 
 - `run.json`: **schema version 1**, all resolved settings/defaults, input hashes,
-  software/environment/backend observations, task/request timings, usage counters,
+  software/environment/backend observations, optional timings and usage counters,
   and independent workflow/persistence outcomes.
 - `report.md`: AI topic summaries plus CPU lexical findings.
 - `results.json`: **schema version 2**, typed task outputs, classification,

@@ -162,11 +162,11 @@ registration and output publication are separate events.
 
 ### Progress, errors, and descriptors
 
-The analysis callback appends each supplied descriptor to `Result.Execution`,
-then the CLI prints `Running <ID>`. It runs before the second context check and
-before `metrics.StartTask`. Thus on cancellation triggered at that boundary a
-descriptor/progress message may exist without a task having actually started.
-On ordinary successful runs, every task has one descriptor and one output.
+The analysis callback appends each supplied descriptor to `Result.Execution`.
+It runs before the second context check and before `metrics.StartTask`, so a
+cancellation at that boundary can leave a descriptor for a task that never started.
+The CLI prints the descriptor's ID in ordinary runs and disables live output
+with `-metrics`. On successful runs, every task has one descriptor and one output.
 
 Run errors are wrapped with the task ID; expansion errors are wrapped with an
 `expand task` context. `%w` preserves error causes for `errors.Is`. Published

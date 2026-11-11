@@ -27,7 +27,7 @@ type Config struct {
 	T2ParametersApplicable bool                       `json:"t2_parameters_applicable"`
 }
 
-// FixedConfig records application choices that are not currently CLI options.
+// FixedConfig records resolved run modes and fixed application choices.
 // Unsent model options remain backend defaults, not fabricated explicit settings.
 type FixedConfig struct {
 	StagePlan            string  `json:"stage_plan"`
@@ -51,9 +51,11 @@ type FixedConfig struct {
 	UnsentOptions        string  `json:"unsent_model_options"`
 }
 
+const disabledInstrumentation = "disabled"
+
 // Resolve creates owned absolute paths and includes implicit choices. Generation
 // values are copied from the exact configuration used to construct the client.
-func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inference analysis.InferenceSettings, dataset, output string, arguments []string) (Config, error) {
+func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inference analysis.InferenceSettings, dataset, output string, arguments []string, measure bool) (Config, error) {
 	wd, err := os.Getwd()
 	if err != nil {
 		return Config{}, err
@@ -94,9 +96,13 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 			Grouping:             "canonical-consecutive-bounded-fan-in-v1",
 			Residency:            "uncontrolled",
 			Progress:             "per-task-stdout",
-			Instrumentation:      "task-and-request-wall-events-v1",
+			Instrumentation:      disabledInstrumentation,
 			UnsentOptions:        "backend defaults; effective values unknown",
 		},
+	}
+	if measure {
+		config.Fixed.Progress = "disabled"
+		config.Fixed.Instrumentation = "task-and-request-wall-events-v1"
 	}
 	if workflow.Executor != "sequential" {
 		config.Fixed.TimingBoundary = "workflow-joined-v2"

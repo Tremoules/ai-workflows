@@ -48,7 +48,7 @@ func TestCLIRecords(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
-	for _, mode := range []string{"T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "fork-critical-T1", "fork-critical-T2", "map-T1", "map-T2", "map-critical-T1", "map-critical-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
+	for _, mode := range []string{"default", "metrics-false", "T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "fork-critical-T1", "fork-critical-T2", "map-T1", "map-T2", "map-critical-T1", "map-critical-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
 		t.Run(mode, func(t *testing.T) {
 			input := t.TempDir()
 			output := t.TempDir()
@@ -118,12 +118,28 @@ func TestCLIRecords(t *testing.T) {
 			if mode == "local-budget" {
 				args = append(args, "-context", "1024", "-max-tokens", "128")
 			}
+			measured := mode != "default" && mode != "metrics-false"
+			if measured {
+				args = append(args, "-metrics")
+			} else if mode == "metrics-false" {
+				args = append(args, "-metrics=false")
+			}
 			command := exec.Command(binary, args...)
 			command.Dir = module
 			console, runError := command.CombinedOutput()
-			success := strings.HasPrefix(mode, "map-") || strings.HasPrefix(mode, "fork-") || mode == "T1" || strings.HasSuffix(mode, "-T2") || mode == "T2" || strings.HasPrefix(mode, "pool-")
+			success := !measured || strings.HasPrefix(mode, "map-") || strings.HasPrefix(mode, "fork-") || mode == "T1" || strings.HasSuffix(mode, "-T2") || mode == "T2" || strings.HasPrefix(mode, "pool-")
 			if (runError == nil) != success {
 				t.Fatalf("CLI status %v\n%s", runError, console)
+			}
+			hasProgress := false
+			for _, line := range strings.Split(string(console), "\n") {
+				if strings.HasPrefix(line, "Running ") {
+					hasProgress = true
+					break
+				}
+			}
+			if hasProgress == measured {
+				t.Fatalf("live task output = %t with -metrics=%t\n%s", hasProgress, measured, console)
 			}
 			folders, err := filepath.Glob(filepath.Join(output, "run-*"))
 			if err != nil || len(folders) != 1 {
@@ -136,6 +152,22 @@ func TestCLIRecords(t *testing.T) {
 			var record runrecord.Manifest
 			if err := analysis.DecodeJSON(data, &record); err != nil {
 				t.Fatal(err)
+			}
+			if !measured {
+				if record.Config.Fixed.Instrumentation != "disabled" || record.Config.Fixed.Progress != "per-task-stdout" {
+					t.Fatal("unmeasured run modes were not recorded")
+				}
+				m := record.Metrics
+				if m.SetupNS != nil || m.WorkflowMakespanNS != nil || m.TimeToFailureNS != nil || m.ArtifactSaveNS != nil || len(m.Tasks) != 0 || len(m.Requests) != 0 {
+					t.Fatal("unmeasured run recorded timing or trace data")
+				}
+				if record.Outcome.Workflow != "success" || record.Outcome.Persistence != "complete" || record.Artifacts.Results == nil || record.Artifacts.Report == nil {
+					t.Fatal("unmeasured run did not save its artifacts")
+				}
+				return
+			}
+			if record.Config.Fixed.Instrumentation != "task-and-request-wall-events-v1" || record.Config.Fixed.Progress != "disabled" || record.Metrics.SetupNS == nil {
+				t.Fatal("measured run modes or setup timing were not recorded")
 			}
 			if record.Config.Workflow.Topology != topology || (record.Config.Workflow.Executor != "mapReducer" && record.Config.Workflow.Executor != "sequential" && record.Config.Workflow.Executor != "masterWorker" && record.Config.Workflow.Executor != "forkJoin") || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
 				t.Fatal("CLI snapshot lost defaults, overrides, or metadata")

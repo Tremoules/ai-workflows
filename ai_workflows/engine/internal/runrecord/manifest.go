@@ -33,7 +33,7 @@ type Artifacts struct {
 }
 
 type Measurements struct {
-	SetupNS        int64  `json:"setup_ns"`
+	SetupNS        *int64 `json:"setup_ns"`
 	ArtifactSaveNS *int64 `json:"artifact_save_ns"`
 	metrics.Snapshot
 	TopicSummariesReadyNS *int64 `json:"topic_summaries_ready_ns"`

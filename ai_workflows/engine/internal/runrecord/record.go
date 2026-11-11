@@ -59,7 +59,11 @@ func (w *Writer) Finalize(result analysis.Result, snapshot metrics.Snapshot, wor
 		return fmt.Errorf("run record already finalized")
 	}
 	w.finalized = true
-	w.record.Metrics.SetupNS = setup.Nanoseconds()
+	measured := w.record.Config.Fixed.Instrumentation != disabledInstrumentation
+	if measured {
+		elapsed := setup.Nanoseconds()
+		w.record.Metrics.SetupNS = &elapsed
+	}
 	w.record.Metrics.Snapshot = snapshot
 	w.record.Metrics.TopicSummariesReadyNS = snapshot.MilestonesNS["topic_summaries"]
 	for _, output := range result.Tasks {
@@ -88,10 +92,15 @@ func (w *Writer) Finalize(result analysis.Result, snapshot metrics.Snapshot, wor
 		if result.WorkflowConfig != w.record.Config.Workflow || result.LexicalConfig != w.record.Config.Lexical {
 			persistenceError = fmt.Errorf("result configuration differs from run snapshot")
 		} else {
-			start := time.Now()
+			var start time.Time
+			if measured {
+				start = time.Now()
+			}
 			persistenceError = analysis.SaveTo(w.Directory, result)
-			elapsed := time.Since(start).Nanoseconds()
-			w.record.Metrics.ArtifactSaveNS = &elapsed
+			if measured {
+				elapsed := time.Since(start).Nanoseconds()
+				w.record.Metrics.ArtifactSaveNS = &elapsed
+			}
 		}
 		// Partial persistence is explicit; these paths describe only files present.
 		for name, target := range map[string]**string{"results.json": &w.record.Artifacts.Results, "report.md": &w.record.Artifacts.Report} {

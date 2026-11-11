@@ -66,7 +66,7 @@ func BeginRequest(ctx context.Context, promptSHA256 string) *RequestObservation 
 
 // Attempt marks invocation of the HTTP transport, not proof of server delivery.
 func (o *RequestObservation) Attempt() {
-	if o.recorder == nil {
+	if o == nil || o.recorder == nil {
 		return
 	}
 	o.recorder.mu.Lock()
@@ -77,10 +77,18 @@ func (o *RequestObservation) Attempt() {
 }
 
 // Response records the observed HTTP status, even when generation later fails.
-func (o *RequestObservation) Response(status int) { o.request.HTTPStatus = &status }
+func (o *RequestObservation) Response(status int) {
+	if o != nil {
+		o.request.HTTPStatus = &status
+	}
+}
 
 // Usage attaches decoded optional backend values; End takes an owned copy.
-func (o *RequestObservation) Usage(usage BackendUsage) { o.request.Usage = usage }
+func (o *RequestObservation) Usage(usage BackendUsage) {
+	if o != nil {
+		o.request.Usage = usage
+	}
+}
 
 // End includes HTTP response reading/validation, but not domain validation.
 func (o *RequestObservation) End(err error) {
