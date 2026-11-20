@@ -18,6 +18,8 @@ tests/
       priority_test.go     Frozen profiles, future costs, critical-path parity
       forkjoin_test.go     Fixed fork-join T1/T2 parity and regional ownership
       mapreduce_test.go    T1/T2 parity, deep stages, shuffle coverage/order
+      breakdown_test.go    Metric views per executor/topology, lexical milestones
+      recorder_bench_test.go Recorder overhead and snapshot/breakdown cost
     lexical/
       lexical_test.go      Tokenization, TF-IDF, cosine, pair coverage, cancellation
     ollama/
@@ -25,8 +27,10 @@ tests/
       observations_test.go Request correlation, optional usage, metadata probes
     metrics/
       recorder_test.go     Timing boundaries, milestones, concurrent snapshots
+      summary_test.go      Percentiles, half-open intervals, request/task groups, spans
     runrecord/
       record_test.go       Snapshot agreement, identity, failure/save lifecycle
+      breakdown_test.go    Breakdown lifecycle, partial failures, JSON paths
     workflow/
       sequential_test.go   Dependencies, expansion, isolation, failure, cancellation
       pool_test.go         Worker/admission bounds and cancellation shutdown
@@ -52,6 +56,13 @@ From `ai_workflows/engine/`, on Windows, Linux, or macOS:
 go test ./...
 go vet ./...
 go build -o ../output/bin/ai-workflows ./cmd/ai-workflows
+```
+
+The pilot runner has standard-library Python unit tests (no engine build or
+Ollama). From `ai_workflows/`:
+
+```sh
+python3 -m unittest discover -s scripts/tests
 ```
 
 The standard recursive test command discovers every suite. To select tests:

@@ -28,6 +28,13 @@ Omitted backend fields stay null. Aggregates include reported/total request coun
 so partial token/duration coverage is visible. Actual zero values are retained.
 Named milestones stay null until every expected task successfully completes.
 
+`StartSpan(ctx, name)` records an optional named span inside a task's Run, such
+as lexical preparation and T2 chunk planning within `prepare:<id>`. Without a
+recorder it returns a shared no-op that makes no clock reads and no allocations.
+`summary.go` holds post-run aggregation: nearest-rank distributions, half-open
+interval unions and peak concurrency, task/request grouping by family, and span
+groups. These run on an owned snapshot after the workflow, never on worker paths.
+
 See the [run-record specification](../../../docs/run-records.md) and
 [collector tests](../../tests/internal/metrics/recorder_test.go).
 

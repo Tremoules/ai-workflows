@@ -39,6 +39,7 @@ type Snapshot struct {
 	BackendTotals      map[string]Aggregate `json:"backend_totals"`
 	Tasks              []Task               `json:"tasks"`
 	Requests           []Request            `json:"requests"`
+	Spans              []Span               `json:"spans"`
 }
 
 // Snapshot clones mutable collections; published numeric/string pointers are
@@ -57,6 +58,7 @@ func (r *Recorder) Snapshot() Snapshot {
 		BackendTotals:      map[string]Aggregate{},
 		Tasks:              append([]Task{}, r.tasks...),
 		Requests:           append([]Request{}, r.requests...),
+		Spans:              append([]Span{}, r.spans...),
 		Registered:         len(r.tasks),
 	}
 	s.RankUpdates = []RankUpdate{}
