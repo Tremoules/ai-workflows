@@ -6,3 +6,6 @@
 /engine/bin/
 *.test
 coverage.out
+# Analysis virtual environment (scripts/requirements-analysis.txt).
+/.venv/
+__pycache__/

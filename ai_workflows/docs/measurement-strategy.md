@@ -89,6 +89,148 @@ These campaigns are marked `purpose: "pilot"` and
 on the current machine. Keep the final comparison on the intended benchmark
 host under controlled load, with output quality checked separately.
 
+## Benchmark campaigns
+
+`scripts/run-benchmarks.py` runs the full measured matrix. `scripts/analyze-benchmarks.py`
+turns its CSV into statistics, figures, and a report. Each campaign is self-contained:
+
+```text
+output/benchmarks/<campaign-id>/
+  campaign.json    settings, matrix, exclusions, fingerprints, ranking rule, completion
+  schedule.json    seeded rounds; every round runs every configuration once
+  sessions.jsonl   session starts, warm-ups, restarts, supplemental rounds
+  bin/             the single binary built for the campaign
+  warmups/         warm-up artifacts per session
+  runs/<slot>-<config>-a<n>/   command.json, console.log, attempt.json, run-*/
+  runs.csv         one row per measured attempt, rebuilt from runs/
+  analysis/        summary.csv, comparisons.csv, report.md, figures/
+```
+
+The runner uses only the standard library. The analyzer needs pandas, numpy, and
+matplotlib in a project venv:
+
+```sh
+python -m venv .venv
+.venv/Scripts/python -m pip install -r scripts/requirements-analysis.txt   # Windows
+.venv/bin/python -m pip install -r scripts/requirements-analysis.txt       # Linux/macOS
+```
+
+### Plan and estimate
+
+The default matrix is T1 and T2, the three concurrent executors, both policies,
+workers `4 7 8 16`, client limit `1`, and one sequential baseline per topology:
+50 configurations. `--inference-limits 1 2 4` gives 146. By default, a cell with a
+client limit above its worker count is excluded and listed in `campaign.json`.
+`--include-saturation-controls` runs those cells and tags them `saturation_control`.
+`--dry-run` prints the matrix, run counts, and an ETA from a pilot's measured child
+wall times (`--eta-from <pilot>/runs.csv`), or from `--seconds-per-run`.
+
+```sh
+python scripts/run-benchmarks.py --dry-run --dataset data/examples/document-analysis-large \
+  --cost-profile data/costs/development.json --inference-limits 1 2 4 \
+  --eta-from output/benchmarks/<pilot>/runs.csv
+```
+
+### Smoke, pilot, campaign
+
+`--purpose campaign` (default) requires at least 30 repetitions. `pilot` and `smoke`
+accept fewer and are stamped as such. Keep each purpose in its own campaign folder.
+One Ollama server setting applies per campaign. Declare it with
+`--declared-server-parallelism` (an integer or `unknown`) and launch a separate
+campaign for each server setting. The engine cannot observe that setting, so it is
+stored in the campaign metadata, not inferred. Every Go child runs with
+`GOMAXPROCS=--gomaxprocs` (default 8), and each run is checked against it.
+
+```sh
+python scripts/fake_ollama.py --port 11497 &
+python scripts/run-benchmarks.py --purpose smoke --repetitions 2 --workers 4 --inference-limits 1 2 \
+  --model fake --ollama-url http://127.0.0.1:11497 --declared-server-parallelism 1 \
+  --dataset data/examples/document-analysis --cost-profile data/costs/development.json
+
+python scripts/run-benchmarks.py --purpose pilot --repetitions 3 --declared-server-parallelism 1 \
+  --dataset data/examples/document-analysis-large --cost-profile data/costs/development.json
+
+python scripts/run-benchmarks.py --declared-server-parallelism 1 --inference-limits 1 2 4 \
+  --dataset data/examples/document-analysis-large --cost-profile data/costs/<frozen-profile>.json
+```
+
+### Warm-up and restarts
+
+Each session (new or resumed) runs the warm-up before measuring: per topology, one
+sequential run and then one masterWorker run at the largest workers and limit
+(`--warmup both`, the default; `sequential` or `max-concurrency` run only one of them).
+It uses the real dataset and keeps the artifacts under `warmups/`. With
+`--expect-residency resident` (the default except for smoke), the model must be
+resident afterwards. Before every measured run, an untimed `/api/ps` probe checks
+the backend. If the backend was unreachable or the model is no longer resident,
+the runner records `server_restart_suspected` and repeats the warm-up. A model
+digest change always stops the campaign. An Ollama version change stops it unless
+the resume passes `--allow-backend-change`, which records the change.
+
+### Usable runs, failures, resume
+
+A run is usable when all of these hold:
+
+- Go exits 0, the workflow succeeds, and persistence is complete.
+- There is exactly one v2 manifest, with a positive makespan.
+- The planned configuration matches.
+- Generation settings, binary hash, GOMAXPROCS, model digest, cost profile, and the
+  topology's reference controls match. The reference controls are captured from
+  the first warm-up.
+- Residency matches the expectation.
+
+Failures, timeouts (`--run-timeout`), and interruptions all stay in `runs.csv`.
+Answer-key accuracy and output completeness are recorded separately and never
+decide usability. After the base rounds, configurations below the target get
+supplemental rounds, each with their topology's sequential baseline so speedups
+stay paired. There are at most `--supplemental-cap` such rounds. Anything still
+short is marked incomplete.
+
+Every run is checkpointed in its own directory. After Ctrl-C, a crash, or a reboot,
+continue with `--resume output/benchmarks/<id>`. That command:
+
+- revalidates the dataset, cost profile, binary, and backend
+- records a new session ID
+- keeps an interrupted attempt as `interrupted` and retries its slot as `a<n+1>`
+- never repeats a finalized slot
+
+`--export-only <dir>` rebuilds `runs.csv` from the checkpoints. Timing columns
+are integer ns, real zeros stay `0`, and unavailable cells are blank.
+
+### Analyze
+
+```sh
+.venv/Scripts/python scripts/analyze-benchmarks.py --csv output/benchmarks/<id>/runs.csv
+```
+
+The analyzer checks the CSV against the planned matrix. An unfinished campaign is
+labeled **PROVISIONAL**. Speedup is median(sequential)/median(concurrent) over
+rounds where both runs are usable and have matching controls. Its 95% CI comes
+from a bootstrap that resamples whole paired rounds. The label is
+`configuration_speedup` when the concurrent client limit is above 1. The
+executor, policy, worker, and limit comparisons use the same paired ratio with the
+other settings held fixed. T2/T1 is a makespan ratio, reported next to task and
+request counts because the work differs.
+
+The ranking rule is declared in `campaign.json` before data collection. Within each
+topology, it picks the lowest median makespan among configurations with at least 30
+usable runs, a failure rate at or below `--max-failure-rate` (default 0), and complete
+output. When the paired CI against a runner-up includes 1, the report names the
+lowest observed median and says the data does not establish a winner. Figures cover:
+
+- makespan box plots with individual runs
+- speedup against workers
+- throughput and HTTP p95 against client limit
+- CPU/lexical timings
+- a timeline by execution order showing sessions and supplemental rounds
+
+### Harness overhead
+
+Python waits on one Go child at a time. Build, warm-up, probes, CSV export, and
+analysis all happen outside the engine's measured interval. Each attempt records
+the Python process CPU time used during the child run (`harness_cpu_ns`) next to the
+child's wall time (`child_wall_ns`). On Windows that clock has about 15.6 ms resolution.
+
 ## Run a matched comparison
 
 Build one binary from the engine directory and use it for every repetition.
