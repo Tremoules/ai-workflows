@@ -139,7 +139,7 @@ the run. Persisted duration/offset fields use integer nanoseconds. The nested
 Scheduled CPU preparation, lexical analysis, and T2 chunk planning are inside
 makespan. Source loading/metadata and artifact persistence are outside it. The
 terminal/join event excludes domain result collection after executor completion.
-With `-metrics`, the CLI records `instrumentation: "task-and-request-wall-events-v1"`
+With `-metrics`, the CLI records `instrumentation: "task-and-request-wall-events-v2"`
 and `progress_logging: "disabled"`. Console summaries follow finalization, outside
 all measured intervals. With metrics off (the default), it records
 `instrumentation: "disabled"` and `progress_logging: "per-task-stdout"`. Timings
@@ -179,6 +179,59 @@ remain separate. No exact queue time is inferred by subtracting those values.
 Parallel spans can overlap and their sum can exceed makespan. HTTP occupation
 is not GPU utilization. Readiness/dispatch/admission events are recorded for concurrent executors.
 CPU/GPU utilization, profiling and derived worker efficiency remain future work.
+
+### Metric views (`metrics.breakdown`)
+
+Instrumentation v2 adds two things to the existing flat fields: a raw `spans`
+trace and a derived `metrics.breakdown` object (`version: 1`) with three views.
+Records with `task-and-request-wall-events-v1` have neither. The views are built
+after the workflow and artifact save, from the same snapshot as the flat fields,
+so values that describe the same interval agree. `breakdown` is `null` on the
+initial manifest and when metrics are disabled. A measured failure or
+cancellation still gets a breakdown of what was observed before shutdown.
+
+Conventions used throughout:
+
+- Durations and offsets are integer nanoseconds. Offsets are relative to
+  workflow start. All durations are wall time, including time a worker spends
+  descheduled by the OS.
+- A distribution is `{samples, sum_ns, p50_ns, p95_ns}`. Percentiles use the
+  nearest-rank rule: sort the samples and take the value at rank
+  `ceil(p × n / 100)`. With zero samples the sum and percentiles are `null`, while
+  an observed zero is reported as `0`.
+- Intervals are half-open, `[start, end)`. A finish and a start at the same
+  timestamp leave no gap and do not count as concurrent. `active_wall_ns` is the
+  length of the union, so nested or duplicate intervals do not inflate it.
+  `span_ns` is last end minus first start and includes gaps.
+- Task outcome counts are `registered`, `completed`, `failed`, `canceled`, and
+  `unfinished` (pending or running when the snapshot was taken). Timing samples
+  include executed tasks that later failed or were canceled. Their status stays in
+  the raw `tasks` trace.
+- Families are the task ID prefix before `:`, as in `registered_by_family`.
+  View membership uses the task `resource`, not the ID.
+
+| Field | Definition |
+| --- | --- |
+| `cpu_lexical.tasks.{total,by_family}` | Tasks with resource `cpu` (`prepare`, `corpus`, `vector`, `pairs`, `overlap`, dynamic `terms`): outcome counts plus `run_ns`, `ready_to_dispatch_ns`, `dispatch_to_start_ns`, and `run_finish_to_terminal_ns` distributions. A latency sample needs both timestamps, so sequential runs have no ready or dispatch samples. Terminal latency ends at publication or failure. |
+| `cpu_lexical.task_run_wall_sum_ns` | Sum of CPU task Run durations. Overlapping tasks each contribute. Equals `task_wall_ns_by_resource.cpu`. |
+| `cpu_lexical.task_run_active_wall_ns` | Union of CPU Run intervals `[started_ns, run_finished_ns)`: elapsed time with at least one CPU task running. |
+| `cpu_lexical.first_task_start_ns`, `last_task_run_finish_ns`, `task_run_span_ns`, `peak_concurrent_tasks` | First CPU start, last CPU Run finish, their difference (including waits to become runnable or be scheduled), and the peak number of overlapping CPU Runs. |
+| `cpu_lexical.source_lexical_ready_ns` | Offset when every CPU task in the initial graph has successfully published. The expected IDs are fixed before execution, so an early `overlap` with no pair batches cannot complete the milestone. `null` until all of them publish. |
+| `cpu_lexical.lexical_report_ready_ns` | Offset when `lexical-report` publishes. It can include waiting for classification and membership, because per-topic `terms` tasks depend on membership. `lexical-report` itself is coordination and is not in the CPU task counts. |
+| `cpu_lexical.preparation_detail.<span>` | Spans inside `prepare:<id>`: `lexical_prepare` (T1 and T2) and `t2_document_plan` (T2 chunk planning). Each has an `elapsed_ns` distribution, `by_status` counts, and the number of distinct tasks. These are detail beneath the enclosing task and are never added to CPU sums or unions. |
+| `ollama.inference_tasks` | Tasks with resource `inference`, with the same fields as the CPU view plus `inference_capacity_wait_ns`, the recorded time a ready task was blocked by the application limit. That wait can overlap worker scarcity, so read it on its own. T2 local reductions and empty chunks are coordination tasks and are excluded even when their IDs look like inference tasks. |
+| `ollama.client.{total,by_task_family}` | Recorded generation `calls`, `http_attempts`, `local_rejections`, `accepted_responses`, and `unsuccessful_attempts`, plus `client_elapsed_ns` and `http_elapsed_ns` distributions. Requests without task correlation are grouped as `unattributed`. An accepted response can still fail domain validation, so compare it with inference task outcomes. |
+| `ollama.client.http_intervals` | Derived from `[finished_ns − http_elapsed_ns, finished_ns)` for attempted calls, including failed attempts with an observed duration. Local rejections are excluded. Reports `active_wall_ns`, `peak_concurrent` (in-flight calls), first start, last end, and `span_ns`. HTTP duration includes client response handling and can include server queueing. |
+| `ollama.backend` | The existing `backend_totals` (`observed_sum`, `reported_requests`, `total_requests`) for load, prompt, and generation durations and for prompt, cached, and output tokens. Read coverage before using a sum. |
+| `global.*` | `workflow_makespan_ns`, `time_to_failure_ns`, `workflow_canceled`, `setup_ns`, `artifact_save_ns`, `workers_joined_ns`, `topic_summaries_ready_ns`, task outcome counts, `compared_pairs`, and `validated_assignments`, copied from the flat fields. |
+| `global.cpu_task_active_wall_ns`, `global.http_active_wall_ns` | CPU and HTTP active wall time shown next to makespan. These are independent measurements: they can overlap each other, and the workflow also spends time on coordination, graph expansion, and barriers. Do not stack them as parts of makespan. |
+
+The raw `spans` array records `name`, `task_id`, `started_ns`, `elapsed_ns`, and
+`status` for audit. Generic aggregation lives in `internal/metrics`
+(`summary.go`, `span.go`). The domain milestone and span names are in
+`internal/analysis/breakdown.go`, and `internal/runrecord/breakdown.go` assembles
+the JSON. The span hooks are no-ops when metrics are disabled. They make no clock
+reads and allocate nothing. Sorting and aggregation run only after the workflow ends.
 
 ## Package boundaries and extension
 

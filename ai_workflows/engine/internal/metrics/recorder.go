@@ -59,6 +59,7 @@ type Recorder struct {
 	milestones        map[string][]string
 	canceled          bool
 	blocked           map[string]int64
+	spans             []Span
 }
 
 // New creates one run's collector; nil selects the monotonic-capable real clock.

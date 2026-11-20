@@ -53,6 +53,10 @@ type FixedConfig struct {
 
 const disabledInstrumentation = "disabled"
 
+// MeasuredInstrumentation is versioned because v2 adds preparation spans inside
+// the timed workflow. Records with v1 lack spans and metrics.breakdown.
+const MeasuredInstrumentation = "task-and-request-wall-events-v2"
+
 // Resolve creates owned absolute paths and includes implicit choices. Generation
 // values are copied from the exact configuration used to construct the client.
 func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inference analysis.InferenceSettings, dataset, output string, arguments []string, measure bool) (Config, error) {
@@ -102,7 +106,7 @@ func Resolve(workflow analysis.WorkflowConfig, lexicalConfig lexical.Config, inf
 	}
 	if measure {
 		config.Fixed.Progress = "disabled"
-		config.Fixed.Instrumentation = "task-and-request-wall-events-v1"
+		config.Fixed.Instrumentation = MeasuredInstrumentation
 	}
 	if workflow.Executor != "sequential" {
 		config.Fixed.TimingBoundary = "workflow-joined-v2"

@@ -16,6 +16,11 @@ remains independent of those types and of persistence.
    with `analysis.SaveTo`, and updates `run.json`. It checks workflow/lexical
    configuration agreement and assigns the recorded inference settings to results.
 
+When metrics are enabled, `Finalize` also derives `metrics.breakdown`
+(`BuildBreakdown`) after the artifact save: CPU/lexical, Ollama, and global views
+over the same snapshot, including partial observations from failed runs. It stays
+null on the initial manifest and when metrics are disabled.
+
 Finalization is once per writer. Workflow and persistence errors are joined so
 neither cause is lost. Partial artifacts can remain on a filesystem error; their
 availability and the persistence failure are explicit. Initial/final manifest writes

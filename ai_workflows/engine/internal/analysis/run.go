@@ -51,8 +51,8 @@ func RunConfigured(ctx context.Context, dataset Dataset, model Generator, config
 	for _, topic := range dataset.Topics {
 		topicRoots = append(topicRoots, "combine:"+topic.ID)
 	}
-	recorder.Configure("report", map[string][]string{"topic_summaries": topicRoots})
 	tasks := buildInitialTasks(dataset, model, config, workflowConfig)
+	recorder.Configure("report", milestones(tasks, topicRoots))
 	onDispatch := func(descriptor workflow.Descriptor) {
 		result.Execution = append(result.Execution, descriptor)
 		if onStart != nil {
