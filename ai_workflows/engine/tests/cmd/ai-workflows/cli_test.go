@@ -158,7 +158,7 @@ func TestCLIRecords(t *testing.T) {
 					t.Fatal("unmeasured run modes were not recorded")
 				}
 				m := record.Metrics
-				if m.SetupNS != nil || m.WorkflowMakespanNS != nil || m.TimeToFailureNS != nil || m.ArtifactSaveNS != nil || len(m.Tasks) != 0 || len(m.Requests) != 0 {
+				if m.SetupNS != nil || m.WorkflowMakespanNS != nil || m.TimeToFailureNS != nil || m.ArtifactSaveNS != nil || len(m.Tasks) != 0 || len(m.Requests) != 0 || m.Breakdown != nil || len(m.Spans) != 0 {
 					t.Fatal("unmeasured run recorded timing or trace data")
 				}
 				if record.Outcome.Workflow != "success" || record.Outcome.Persistence != "complete" || record.Artifacts.Results == nil || record.Artifacts.Report == nil {
@@ -166,7 +166,7 @@ func TestCLIRecords(t *testing.T) {
 				}
 				return
 			}
-			if record.Config.Fixed.Instrumentation != "task-and-request-wall-events-v1" || record.Config.Fixed.Progress != "disabled" || record.Metrics.SetupNS == nil {
+			if record.Config.Fixed.Instrumentation != "task-and-request-wall-events-v2" || record.Config.Fixed.Progress != "disabled" || record.Metrics.SetupNS == nil {
 				t.Fatal("measured run modes or setup timing were not recorded")
 			}
 			if record.Config.Workflow.Topology != topology || (record.Config.Workflow.Executor != "mapReducer" && record.Config.Workflow.Executor != "sequential" && record.Config.Workflow.Executor != "masterWorker" && record.Config.Workflow.Executor != "forkJoin") || record.Config.Lexical.TopTerms != 7 || record.Config.Inference.Model != "fake" || record.Config.Fixed.Temperature != 0 || record.Backend.Digest == nil || *record.Backend.Digest != "fake-digest" {
@@ -257,6 +257,7 @@ func TestCLIRecords(t *testing.T) {
 					t.Fatal("failed CLI published domain results")
 				}
 			}
+			checkBreakdown(t, mode, topology, success, record)
 			if mode == "invalid-classification" && record.Metrics.AcceptedResponses != 1 {
 				t.Fatal("domain rejection erased successful transport response")
 			}
@@ -269,5 +270,61 @@ func TestCLIRecords(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// checkBreakdown verifies that the derived views agree with the flat metrics
+// they summarize and keep missing observations null rather than zero.
+func checkBreakdown(t *testing.T, mode, topology string, success bool, record runrecord.Manifest) {
+	t.Helper()
+	b, m := record.Metrics.Breakdown, record.Metrics
+	if b == nil || b.Version != 1 {
+		t.Fatal("measured run has no breakdown")
+	}
+	same := func(a, b *int64) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+	if !same(b.Global.WorkflowMakespanNS, m.WorkflowMakespanNS) || !same(b.Global.TimeToFailureNS, m.TimeToFailureNS) || !same(b.Global.SetupNS, m.SetupNS) {
+		t.Fatal("global makespan disagrees with flat metric")
+	}
+	if b.Global.RegisteredTasks != m.Registered || b.Global.ValidatedAssignments != m.AssignmentCount || b.Ollama.Client.Total.HTTPAttempts != m.HTTPAttempts || b.Ollama.Client.Total.LocalRejections != m.LocalRejections || b.Ollama.Client.Total.AcceptedResponses != m.AcceptedResponses {
+		t.Fatal("breakdown counts disagree with flat metrics")
+	}
+	if sum := b.CPULexical.TaskRunWallSumNS; sum == nil || *sum != m.RunNSByResource["cpu"] {
+		t.Fatal("CPU run sum disagrees with task_wall_ns_by_resource")
+	}
+	plan, hasPlan := b.CPULexical.Preparation["t2_document_plan"]
+	if prepare := b.CPULexical.Preparation["lexical_prepare"]; prepare.ElapsedNS.Samples != 1 || hasPlan != (topology == "T2") || (hasPlan && plan.ElapsedNS.Samples != 1) {
+		t.Fatalf("preparation detail: %+v", b.CPULexical.Preparation)
+	}
+	if success {
+		if b.CPULexical.SourceLexicalReadyNS == nil || b.CPULexical.LexicalReportReadyNS == nil || *b.CPULexical.LexicalReportReadyNS < *b.CPULexical.SourceLexicalReadyNS || b.Ollama.Client.HTTP.ActiveWallNS == nil {
+			t.Fatal("successful milestones or HTTP intervals missing")
+		}
+	} else if b.CPULexical.LexicalReportReadyNS != nil || b.Global.TimeToFailureNS == nil {
+		t.Fatal("failed run reported lexical-report readiness")
+	}
+	// The fake backend reports tokens but never prompt/eval durations: missing
+	// fields stay null with zero coverage instead of becoming zero totals.
+	if missing := b.Ollama.Backend["prompt_duration_ns"]; missing.Sum != nil || missing.Reported != 0 || missing.Requests != m.HTTPAttempts+m.LocalRejections {
+		t.Fatalf("missing backend field: %+v", missing)
+	}
+	if tokens := b.Ollama.Backend["prompt_tokens"]; tokens.Reported != m.AcceptedResponses || (tokens.Reported > 0) != (tokens.Sum != nil) {
+		t.Fatalf("token coverage: %+v", tokens)
+	}
+	switch mode {
+	case "local-budget":
+		if b.Ollama.Client.Total.LocalRejections != 1 || b.Ollama.Client.HTTP.Intervals != 0 || b.Ollama.Client.HTTP.ActiveWallNS != nil || b.Ollama.Client.Total.HTTPElapsedNS.SumNS != nil {
+			t.Fatal("local rejection entered HTTP intervals")
+		}
+	case "http-failure":
+		if b.Ollama.Client.Total.UnsuccessfulAttempts != 1 || b.Ollama.Client.HTTP.Intervals != 1 {
+			t.Fatal("failed HTTP attempt not kept in HTTP intervals")
+		}
+	case "invalid-classification":
+		if b.Ollama.Client.Total.AcceptedResponses != 1 || b.Ollama.InferenceTasks.Total.Failed != 1 {
+			t.Fatal("accepted response and failed domain task not separated")
+		}
+	}
+	if record.Config.Workflow.Executor == "sequential" && b.CPULexical.Tasks.Total.ReadyToDispatchNS.Samples != 0 {
+		t.Fatal("sequential run reported dispatch latency")
 	}
 }

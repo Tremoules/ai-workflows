@@ -40,6 +40,8 @@ type Measurements struct {
 	// Pair comparison counts are null if the overlap merge never completed.
 	ComparedPairs   *int `json:"compared_pairs"`
 	AssignmentCount int  `json:"validated_assignments"`
+	// Breakdown is null on the initial manifest and when metrics are disabled.
+	Breakdown *Breakdown `json:"breakdown"`
 }
 
 // Manifest has its own schema, independent of analysis.Result's schema version.

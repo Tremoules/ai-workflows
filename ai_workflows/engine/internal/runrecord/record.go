@@ -65,7 +65,7 @@ func (w *Writer) Finalize(result analysis.Result, snapshot metrics.Snapshot, wor
 		w.record.Metrics.SetupNS = &elapsed
 	}
 	w.record.Metrics.Snapshot = snapshot
-	w.record.Metrics.TopicSummariesReadyNS = snapshot.MilestonesNS["topic_summaries"]
+	w.record.Metrics.TopicSummariesReadyNS = snapshot.MilestonesNS[analysis.MilestoneTopicSummaries]
 	for _, output := range result.Tasks {
 		if output.Assignment != nil {
 			w.record.Metrics.AssignmentCount++
@@ -114,6 +114,10 @@ func (w *Writer) Finalize(result analysis.Result, snapshot metrics.Snapshot, wor
 		w.record.Outcome.Persistence = "failed"
 		message := persistenceError.Error()
 		w.record.Outcome.PersistenceError = &message
+	}
+	if measured {
+		// Derived after the workflow and artifact save, outside every timed interval.
+		w.record.Metrics.Breakdown = BuildBreakdown(w.record.Metrics)
 	}
 	end := time.Now().UTC()
 	w.record.Identity.FinishedAt = &end

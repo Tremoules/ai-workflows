@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"ai_workflows/internal/lexical"
+	"ai_workflows/internal/metrics"
 	"ai_workflows/internal/workflow"
 )
 
@@ -38,13 +39,19 @@ func buildInitialTasks(dataset Dataset, model Generator, config lexical.Config, 
 		prepareID, classifyID, summaryID := "prepare:"+document.ID, "classify:"+document.ID, "summarize:"+document.ID
 		classifyIDs = append(classifyIDs, classifyID)
 		preparation := task{ID: prepareID, Resource: workflow.CPU, Run: func(ctx context.Context, _ inputs) (TaskOutput, error) {
+			// Optional spans separate lexical preparation from T2 chunk planning
+			// inside one task; they are no-ops when metrics are disabled.
+			end := metrics.StartSpan(ctx, SpanLexicalPrepare)
 			prepared, err := lexical.Prepare(ctx, document.Text)
+			end(err)
 			if err != nil {
 				return TaskOutput{}, err
 			}
 			output := TaskOutput{Prepared: &prepared}
 			if workflowConfig.Topology == "T2" {
+				end := metrics.StartSpan(ctx, SpanDocumentPlan)
 				plan, err := planDocument(ctx, prepared.Text, workflowConfig)
+				end(err)
 				if err != nil {
 					return TaskOutput{}, err
 				}

@@ -9,6 +9,7 @@ import (
 	"ai_workflows/internal/analysis"
 	"ai_workflows/internal/lexical"
 	"ai_workflows/internal/metrics"
+	"ai_workflows/internal/runrecord"
 )
 
 // BenchmarkRecorderOverhead isolates workflow recorder overhead with fixed model
@@ -51,5 +52,34 @@ func BenchmarkRecorderOverhead(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+// BenchmarkSnapshotSummary measures post-workflow cost that the overhead
+// benchmark excludes: copying the snapshot and deriving metrics.breakdown.
+func BenchmarkSnapshotSummary(b *testing.B) {
+	dataset := t2Fixture()
+	for _, topology := range []string{"T1", "T2"} {
+		workflowConfig := analysis.DefaultWorkflowConfig()
+		workflowConfig.Topology = topology
+		workflowConfig.ChunkBytes = 80
+		workflowConfig.ClassificationBytes = 64
+		workflowConfig.Executor = "masterWorker"
+		workflowConfig.Workers = 4
+		recorder := metrics.New(nil)
+		if _, err := analysis.RunConfigured(metrics.WithRecorder(context.Background(), recorder), dataset, parityModel(), lexical.DefaultConfig(), workflowConfig, nil); err != nil {
+			b.Fatal(err)
+		}
+		b.Run(topology+"/snapshot", func(b *testing.B) {
+			for b.Loop() {
+				_ = recorder.Snapshot()
+			}
+		})
+		snapshot := recorder.Snapshot()
+		b.Run(topology+"/breakdown", func(b *testing.B) {
+			for b.Loop() {
+				_ = runrecord.BuildBreakdown(runrecord.Measurements{Snapshot: snapshot})
+			}
+		})
 	}
 }
