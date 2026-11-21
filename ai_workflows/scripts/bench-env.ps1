@@ -135,30 +135,40 @@ function Stop-Apps($targets) {
     return $closed
 }
 
+function Get-OllamaExe {
+    $running = (Get-Process "ollama" -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1).Path
+    if ($running) { return $running }
+    $command = Get-Command ollama -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    $default = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
+    if (Test-Path $default) { return $default }
+    return $null
+}
+
 function Restart-Ollama {
     [Environment]::SetEnvironmentVariable("OLLAMA_NUM_PARALLEL", "$OllamaParallel", "User")
     [Environment]::SetEnvironmentVariable("OLLAMA_MAX_LOADED_MODELS", "$OllamaMaxLoadedModels", "User")
     $env:OLLAMA_NUM_PARALLEL = "$OllamaParallel"
     $env:OLLAMA_MAX_LOADED_MODELS = "$OllamaMaxLoadedModels"
-    $app = (Get-Process "ollama app" -ErrorAction SilentlyContinue | Select-Object -First 1).Path
-    if (-not $app) { $app = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama app.exe" }
+    # Run only the server, hidden: the desktop app opens a window and checks for updates
+    # hourly, and a mid-campaign update would change the backend version.
+    $server = Get-OllamaExe
+    if (-not $server) { Write-Warning "ollama.exe not found; start Ollama yourself."; return }
     Get-Process "ollama app", "ollama" -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Seconds 2
-    if (Test-Path $app) {
-        Start-Process -FilePath $app
-    } else {
-        Write-Warning "Ollama app not found at $app; start Ollama yourself."
-        return
-    }
+    New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+    $log = Join-Path $StateDir "ollama-serve.log"
+    Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "`"`"$server`" serve >> `"$log`" 2>&1`"" -WindowStyle Hidden
+    Write-Host "Started the Ollama server without its app window (log: $log)."
     foreach ($i in 1..30) {
         Start-Sleep -Seconds 1
         try {
-            $version = Invoke-RestMethod -Uri "http://localhost:11434/api/version" -TimeoutSec 2
+            $version = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/version" -TimeoutSec 2
             Write-Host "Ollama $($version.version) is up with OLLAMA_NUM_PARALLEL=$OllamaParallel, OLLAMA_MAX_LOADED_MODELS=$OllamaMaxLoadedModels"
             return
         } catch { }
     }
-    Write-Warning "Ollama did not answer on http://localhost:11434 within 30 s."
+    Write-Warning "Ollama did not answer on http://127.0.0.1:11434 within 30 s."
 }
 
 function Show-Checks {
@@ -296,6 +306,18 @@ function Invoke-Restore {
         }
     }
     if ($manual) { Write-Host "Not relaunched (open them yourself if needed, or reboot): $($manual -join ', ')" }
+    # Prepare left a hidden `ollama serve`; hand Ollama back to its desktop app.
+    $server = Get-OllamaExe
+    $app = if ($server) { Join-Path (Split-Path $server) "ollama app.exe" } else { $null }
+    if ($app -and (Test-Path $app) -and -not (Get-Process "ollama app" -ErrorAction SilentlyContinue)) {
+        if (-not $Apply) { Write-Host "Would replace the hidden Ollama server with the Ollama app." }
+        else {
+            Get-Process "ollama" -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 2
+            Start-Process -FilePath $app
+            Write-Host "Restarted the Ollama app."
+        }
+    }
 }
 
 switch ($Mode) {

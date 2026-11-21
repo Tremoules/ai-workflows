@@ -93,7 +93,10 @@ comparable.
    ```
 
 6. Apply it. This closes non-essential apps, stops third-party services, sets
-   `OLLAMA_NUM_PARALLEL=4` and `OLLAMA_MAX_LOADED_MODELS=1`, and restarts Ollama:
+   `OLLAMA_NUM_PARALLEL=4` and `OLLAMA_MAX_LOADED_MODELS=1`, and restarts Ollama.
+   Ollama comes back as a hidden server only: there is no app window or tray icon,
+   and no hourly update check that could change the version mid-run. Its log is
+   `output\bench-env\ollama-serve.log`. Restore brings the normal app back.
 
    ```powershell
    .\scripts\bench-env.ps1 -Apply -OllamaParallel 4

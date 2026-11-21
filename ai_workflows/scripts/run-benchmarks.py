@@ -156,7 +156,9 @@ def parse_args(argv=None):
     run = parser.add_argument_group("workload and backend")
     run.add_argument("--dataset", type=Path)
     run.add_argument("--model", default="qwen3:4b-instruct")
-    run.add_argument("--ollama-url", default="http://localhost:11434")
+    # 127.0.0.1, not localhost: on hosts where localhost resolves to ::1 first and Ollama
+    # listens on IPv4 only, each Python probe would wait about 2 s before falling back.
+    run.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     run.add_argument("--context", type=positive, default=8192)
     run.add_argument("--max-tokens", type=positive, default=1024)
     run.add_argument("--timeout", type=duration, default="5m", help="per model request, passed to Go")
