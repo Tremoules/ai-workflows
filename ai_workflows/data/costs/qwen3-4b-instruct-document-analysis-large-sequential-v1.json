@@ -1,0 +1,21 @@
+{
+  "name": "qwen3-4b-instruct-document-analysis-large-sequential-v1",
+  "units": "ns",
+  "costs": {
+    "prepare": 161960,
+    "classify": 223603891,
+    "summarize": 862625010,
+    "chunk": 658629693,
+    "document-group": 414595173,
+    "topic-group": 811415457,
+    "combine": 1184651119,
+    "corpus": 386445,
+    "vector": 51280,
+    "pairs": 276990,
+    "overlap": 1,
+    "membership": 26195,
+    "terms": 105357,
+    "lexical-report": 1,
+    "report": 155725
+  }
+}

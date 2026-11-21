@@ -1,0 +1,1337 @@
+{
+  "profile": "qwen3-4b-instruct-document-analysis-large-sequential-v1",
+  "created_at": "2026-11-21T12:28:14.482192Z",
+  "estimator": "mean run_ns over completed instances, equal weight per topology",
+  "source": {
+    "campaign_id": "pilot-large-r10",
+    "purpose": "pilot",
+    "campaign_dir": "output/benchmarks/pilot-large-r10",
+    "sequential_runs_by_topology": {
+      "T1": 10,
+      "T2": 10
+    },
+    "runs": [
+      "runs/r001-s036-T1-sequential-fifo-p1-c1-a1",
+      "runs/r001-s047-T2-sequential-fifo-p1-c1-a1",
+      "runs/r002-s003-T1-sequential-fifo-p1-c1-a1",
+      "runs/r002-s023-T2-sequential-fifo-p1-c1-a1",
+      "runs/r003-s013-T2-sequential-fifo-p1-c1-a1",
+      "runs/r003-s033-T1-sequential-fifo-p1-c1-a1",
+      "runs/r004-s020-T2-sequential-fifo-p1-c1-a1",
+      "runs/r004-s045-T1-sequential-fifo-p1-c1-a1",
+      "runs/r005-s017-T1-sequential-fifo-p1-c1-a1",
+      "runs/r005-s050-T2-sequential-fifo-p1-c1-a1",
+      "runs/r006-s015-T1-sequential-fifo-p1-c1-a1",
+      "runs/r006-s059-T2-sequential-fifo-p1-c1-a1",
+      "runs/r007-s031-T1-sequential-fifo-p1-c1-a1",
+      "runs/r007-s062-T2-sequential-fifo-p1-c1-a1",
+      "runs/r008-s038-T1-sequential-fifo-p1-c1-a1",
+      "runs/r008-s049-T2-sequential-fifo-p1-c1-a1",
+      "runs/r009-s054-T1-sequential-fifo-p1-c1-a1",
+      "runs/r009-s058-T2-sequential-fifo-p1-c1-a1",
+      "runs/r010-s054-T2-sequential-fifo-p1-c1-a1",
+      "runs/r010-s057-T1-sequential-fifo-p1-c1-a1"
+    ]
+  },
+  "controls": {
+    "dataset": "C:\\Faculdade\\1o-semestre\\ppc\\project\\ai_workflows\\data\\examples\\document-analysis-large",
+    "dataset_fingerprint": {
+      "sha256": "87d5ab707b42d28a0a4c94f3781b42e4f326d60729c76c9dd50e792bc63b299b",
+      "files": 22,
+      "documents": 20,
+      "answer_key": true
+    },
+    "normalized_corpus_sha256": "6bc0f095a1dfdd04901cc609d4e02e32344ed84c9f8f44629aaa069ef14808f6",
+    "model": "qwen3:4b-instruct",
+    "model_digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+    "backend_version": "0.40.16",
+    "inference": {
+      "model": "qwen3:4b-instruct",
+      "context": 8192,
+      "max_tokens": 1024,
+      "timeout": "5m0s"
+    },
+    "lexical": {
+      "top_terms": 10,
+      "overlap_threshold": 0.3,
+      "duplicate_threshold": 0.9,
+      "pair_batch_size": 64,
+      "max_reported_pairs": 20
+    },
+    "t2_parameters": {
+      "chunk_bytes": 1800,
+      "classification_bytes": 2400,
+      "group_size": 2
+    },
+    "prompt_version": "mixed-document-analysis-v1",
+    "binary_sha256": "9d7bc76b4d990a36e9335c81203011d929bd088769dbbdebe48dae68bcc8b2da",
+    "gomaxprocs": 8,
+    "host": {
+      "hostname": "Tremouls",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "machine": "AMD64",
+      "logical_cpus": 16,
+      "processor": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+      "python": "3.12.6"
+    }
+  },
+  "clock": {
+    "smallest_positive_cpu_run_ns": 503300,
+    "note": "per-task run_ns is quantized by the host clock; means over many tasks average the steps"
+  },
+  "families": {
+    "prepare": {
+      "cost_ns": 161960,
+      "source": "observed",
+      "estimate_ns": 161960.0,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 200,
+          "mean_ns": 173608.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 504450.0,
+          "nonzero_fraction": 0.31,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        },
+        "T2": {
+          "n": 200,
+          "mean_ns": 150312.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 504875.0,
+          "nonzero_fraction": 0.29,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        }
+      }
+    },
+    "classify": {
+      "cost_ns": 223603891,
+      "source": "observed",
+      "estimate_ns": 223603891.25,
+      "inference_only_estimate_ns": 223603891.25,
+      "by_topology": {
+        "T1": {
+          "n": 200,
+          "mean_ns": 216594082.5,
+          "median_ns": 173737600.0,
+          "p25_ns": 165268625.0,
+          "p75_ns": 283573850.0,
+          "nonzero_fraction": 1.0,
+          "inference_only": {
+            "n": 200,
+            "mean_ns": 216594082.5,
+            "median_ns": 173737600.0,
+            "p25_ns": 165268625.0,
+            "p75_ns": 283573850.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "inference"
+          ]
+        },
+        "T2": {
+          "n": 200,
+          "mean_ns": 230613700.0,
+          "median_ns": 232267050.0,
+          "p25_ns": 221507900.0,
+          "p75_ns": 239614125.0,
+          "nonzero_fraction": 1.0,
+          "inference_only": {
+            "n": 200,
+            "mean_ns": 230613700.0,
+            "median_ns": 232267050.0,
+            "p25_ns": 221507900.0,
+            "p75_ns": 239614125.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "inference"
+          ]
+        }
+      }
+    },
+    "summarize": {
+      "cost_ns": 862625010,
+      "source": "observed",
+      "estimate_ns": 862625009.5,
+      "inference_only_estimate_ns": 862625009.5,
+      "by_topology": {
+        "T1": {
+          "n": 200,
+          "mean_ns": 857895654.0,
+          "median_ns": 843163250.0,
+          "p25_ns": 773254100.0,
+          "p75_ns": 915656700.0,
+          "nonzero_fraction": 1.0,
+          "inference_only": {
+            "n": 200,
+            "mean_ns": 857895654.0,
+            "median_ns": 843163250.0,
+            "p25_ns": 773254100.0,
+            "p75_ns": 915656700.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "inference"
+          ]
+        },
+        "T2": {
+          "n": 200,
+          "mean_ns": 867354365.0,
+          "median_ns": 856959150.0,
+          "p25_ns": 791983650.0,
+          "p75_ns": 939825750.0,
+          "nonzero_fraction": 1.0,
+          "inference_only": {
+            "n": 200,
+            "mean_ns": 867354365.0,
+            "median_ns": 856959150.0,
+            "p25_ns": 791983650.0,
+            "p75_ns": 939825750.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "inference"
+          ]
+        }
+      }
+    },
+    "chunk": {
+      "cost_ns": 658629693,
+      "source": "observed",
+      "estimate_ns": 658629693.3333334,
+      "inference_only_estimate_ns": 658629693.3333334,
+      "by_topology": {
+        "T2": {
+          "n": 600,
+          "mean_ns": 658629693.3333334,
+          "median_ns": 662235600.0,
+          "p25_ns": 573022200.0,
+          "p75_ns": 740265875.0,
+          "nonzero_fraction": 1.0,
+          "inference_only": {
+            "n": 600,
+            "mean_ns": 658629693.3333334,
+            "median_ns": 662235600.0,
+            "p25_ns": 573022200.0,
+            "p75_ns": 740265875.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "inference"
+          ]
+        }
+      }
+    },
+    "document-group": {
+      "cost_ns": 414595173,
+      "source": "observed",
+      "estimate_ns": 414595172.75,
+      "inference_only_estimate_ns": 829190345.5,
+      "by_topology": {
+        "T2": {
+          "n": 400,
+          "mean_ns": 414595172.75,
+          "median_ns": 325827550.0,
+          "p25_ns": 0.0,
+          "p75_ns": 820655000.0,
+          "nonzero_fraction": 0.5,
+          "inference_only": {
+            "n": 200,
+            "mean_ns": 829190345.5,
+            "median_ns": 820985400.0,
+            "p25_ns": 765319525.0,
+            "p75_ns": 879759250.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "coordination",
+            "inference"
+          ]
+        }
+      }
+    },
+    "topic-group": {
+      "cost_ns": 811415457,
+      "source": "observed",
+      "estimate_ns": 811415457.0,
+      "inference_only_estimate_ns": 811415457.0,
+      "by_topology": {
+        "T2": {
+          "n": 100,
+          "mean_ns": 811415457.0,
+          "median_ns": 782804750.0,
+          "p25_ns": 724200175.0,
+          "p75_ns": 830920675.0,
+          "nonzero_fraction": 1.0,
+          "inference_only": {
+            "n": 100,
+            "mean_ns": 811415457.0,
+            "median_ns": 782804750.0,
+            "p25_ns": 724200175.0,
+            "p75_ns": 830920675.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "inference"
+          ]
+        }
+      }
+    },
+    "combine": {
+      "cost_ns": 1184651119,
+      "source": "observed",
+      "estimate_ns": 1184651119.0,
+      "inference_only_estimate_ns": 1184651119.0,
+      "by_topology": {
+        "T1": {
+          "n": 50,
+          "mean_ns": 1192624700.0,
+          "median_ns": 1177273750.0,
+          "p25_ns": 1127261900.0,
+          "p75_ns": 1238337675.0,
+          "nonzero_fraction": 1.0,
+          "inference_only": {
+            "n": 50,
+            "mean_ns": 1192624700.0,
+            "median_ns": 1177273750.0,
+            "p25_ns": 1127261900.0,
+            "p75_ns": 1238337675.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "inference"
+          ]
+        },
+        "T2": {
+          "n": 50,
+          "mean_ns": 1176677538.0,
+          "median_ns": 1170494100.0,
+          "p25_ns": 1120387575.0,
+          "p75_ns": 1225613950.0,
+          "nonzero_fraction": 1.0,
+          "inference_only": {
+            "n": 50,
+            "mean_ns": 1176677538.0,
+            "median_ns": 1170494100.0,
+            "p25_ns": 1120387575.0,
+            "p75_ns": 1225613950.0,
+            "nonzero_fraction": 1.0
+          },
+          "resources": [
+            "inference"
+          ]
+        }
+      }
+    },
+    "corpus": {
+      "cost_ns": 386445,
+      "source": "observed",
+      "estimate_ns": 386445.0,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 10,
+          "mean_ns": 356930.0,
+          "median_ns": 504350.0,
+          "p25_ns": 126050.0,
+          "p75_ns": 513425.0,
+          "nonzero_fraction": 0.7,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        },
+        "T2": {
+          "n": 10,
+          "mean_ns": 415960.0,
+          "median_ns": 518850.0,
+          "p25_ns": 515825.0,
+          "p75_ns": 521675.0,
+          "nonzero_fraction": 0.8,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        }
+      }
+    },
+    "vector": {
+      "cost_ns": 51280,
+      "source": "observed",
+      "estimate_ns": 51280.5,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 200,
+          "mean_ns": 52588.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.1,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        },
+        "T2": {
+          "n": 200,
+          "mean_ns": 49973.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.095,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        }
+      }
+    },
+    "pairs": {
+      "cost_ns": 276990,
+      "source": "observed",
+      "estimate_ns": 276990.0,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 30,
+          "mean_ns": 259506.66666666666,
+          "median_ns": 258400.0,
+          "p25_ns": 0.0,
+          "p75_ns": 518175.0,
+          "nonzero_fraction": 0.5,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        },
+        "T2": {
+          "n": 30,
+          "mean_ns": 294473.3333333333,
+          "median_ns": 517400.0,
+          "p25_ns": 0.0,
+          "p75_ns": 519350.0,
+          "nonzero_fraction": 0.5666666666666667,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        }
+      }
+    },
+    "overlap": {
+      "cost_ns": 1,
+      "source": "observed; no clock tick observed, floored at 1 ns",
+      "estimate_ns": 0.0,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 10,
+          "mean_ns": 0.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.0,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        },
+        "T2": {
+          "n": 10,
+          "mean_ns": 0.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.0,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        }
+      }
+    },
+    "membership": {
+      "cost_ns": 26195,
+      "source": "observed",
+      "estimate_ns": 26195.0,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 10,
+          "mean_ns": 0.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.0,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "coordination"
+          ]
+        },
+        "T2": {
+          "n": 10,
+          "mean_ns": 52390.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.1,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "coordination"
+          ]
+        }
+      }
+    },
+    "terms": {
+      "cost_ns": 105357,
+      "source": "observed",
+      "estimate_ns": 105357.0,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 50,
+          "mean_ns": 127590.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.24,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        },
+        "T2": {
+          "n": 50,
+          "mean_ns": 83124.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.16,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "cpu"
+          ]
+        }
+      }
+    },
+    "lexical-report": {
+      "cost_ns": 1,
+      "source": "observed; no clock tick observed, floored at 1 ns",
+      "estimate_ns": 0.0,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 10,
+          "mean_ns": 0.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.0,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "coordination"
+          ]
+        },
+        "T2": {
+          "n": 10,
+          "mean_ns": 0.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.0,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "coordination"
+          ]
+        }
+      }
+    },
+    "report": {
+      "cost_ns": 155725,
+      "source": "observed",
+      "estimate_ns": 155725.0,
+      "inference_only_estimate_ns": null,
+      "by_topology": {
+        "T1": {
+          "n": 10,
+          "mean_ns": 52910.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 0.0,
+          "nonzero_fraction": 0.1,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "coordination"
+          ]
+        },
+        "T2": {
+          "n": 10,
+          "mean_ns": 258540.0,
+          "median_ns": 0.0,
+          "p25_ns": 0.0,
+          "p75_ns": 512900.0,
+          "nonzero_fraction": 0.4,
+          "inference_only": {
+            "n": 0,
+            "mean_ns": null,
+            "median_ns": null,
+            "p25_ns": null,
+            "p75_ns": null,
+            "nonzero_fraction": null
+          },
+          "resources": [
+            "coordination"
+          ]
+        }
+      }
+    }
+  },
+  "sensitivity": {
+    "note": "mean inference-resource run_ns of usable concurrent FIFO runs divided by the sequential inference-only mean of the same family; values well above 1 that change with the client limit mean contention reshapes the cost ratios",
+    "runs": 720,
+    "by_config": [
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p16-c1",
+        "classify": 0.9766109246991918,
+        "combine": 1.0464817819498469,
+        "summarize": 1.00005969395674
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p16-c2",
+        "classify": 1.9037774057521013,
+        "combine": 2.1588042867496755,
+        "summarize": 2.1739020128653017
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p16-c4",
+        "classify": 3.087923649897573,
+        "combine": 1.8072055997441725,
+        "summarize": 2.0668090663559644
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p4-c1",
+        "classify": 1.1034998837481098,
+        "combine": 1.0484270821002786,
+        "summarize": 1.0220735241736578
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p4-c2",
+        "classify": 2.1925663625945506,
+        "combine": 1.8691104515809773,
+        "summarize": 2.4423598548588106
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p4-c4",
+        "classify": 2.69436894023641,
+        "combine": 1.7682260999915538,
+        "summarize": 1.9379434761217644
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p7-c1",
+        "classify": 1.0302640652278898,
+        "combine": 1.0541064875320478,
+        "summarize": 1.0097508394810804
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p7-c2",
+        "classify": 2.1640550005410515,
+        "combine": 2.136643936264243,
+        "summarize": 2.1183847093178905
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p7-c4",
+        "classify": 3.0870812316420277,
+        "combine": 1.767945171712618,
+        "summarize": 2.1077507085655625
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p8-c1",
+        "classify": 1.242641447099593,
+        "combine": 1.047123403763906,
+        "summarize": 1.0380383151875219
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p8-c2",
+        "classify": 1.91255774266406,
+        "combine": 2.126840130051825,
+        "summarize": 2.36017108022417
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-forkJoin-fifo-p8-c4",
+        "classify": 3.123226658069172,
+        "combine": 1.7718380528537703,
+        "summarize": 2.007724702421812
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p16-c1",
+        "classify": 1.050113509596627,
+        "combine": 1.058684780594885,
+        "summarize": 1.009996059011781
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p16-c2",
+        "classify": 2.377412638162217,
+        "combine": 2.353173609757085,
+        "summarize": 2.3193007981065263
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p16-c4",
+        "classify": 2.724809544207787,
+        "combine": 1.8297144528337714,
+        "summarize": 1.9104758920162053
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p4-c1",
+        "classify": 0.9798551973992089,
+        "combine": 1.0523602130662404,
+        "summarize": 0.9945231167100772
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p4-c2",
+        "classify": 2.6114161731968517,
+        "combine": 2.7764511654506783,
+        "summarize": 2.5370649272834465
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p4-c4",
+        "classify": 2.9277182469426277,
+        "combine": 1.8323222636486616,
+        "summarize": 1.970047680376232
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p7-c1",
+        "classify": 1.0691586007897793,
+        "combine": 1.0542712972358235,
+        "summarize": 1.016489276155168
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p7-c2",
+        "classify": 2.197658883541455,
+        "combine": 1.7906992818195278,
+        "summarize": 2.0219325973530102
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p7-c4",
+        "classify": 2.9260131983503666,
+        "combine": 1.8372658456924145,
+        "summarize": 1.9678067043104899
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p8-c1",
+        "classify": 0.9450749641191676,
+        "combine": 1.0495855261164027,
+        "summarize": 0.9853573999583883
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p8-c2",
+        "classify": 2.2048130792536016,
+        "combine": 2.59603028492982,
+        "summarize": 2.645504336029803
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-mapReducer-fifo-p8-c4",
+        "classify": 3.358106984643095,
+        "combine": 1.816890574346387,
+        "summarize": 2.0073518926881984
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p16-c1",
+        "classify": 1.0462448917690739,
+        "combine": 1.047854045879646,
+        "summarize": 1.0068878364695732
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p16-c2",
+        "classify": 2.4517577933697967,
+        "combine": 2.6238543906697647,
+        "summarize": 2.428970134675883
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p16-c4",
+        "classify": 2.279483121472735,
+        "combine": 1.8564562990127054,
+        "summarize": 1.8234688273317445
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p4-c1",
+        "classify": 1.2015115747678207,
+        "combine": 1.0709740155996088,
+        "summarize": 1.0423527965195172
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p4-c2",
+        "classify": 1.9501796438437429,
+        "combine": 2.2807275903142923,
+        "summarize": 2.1806323591178005
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p4-c4",
+        "classify": 3.3995802879391976,
+        "combine": 2.2158507495572626,
+        "summarize": 2.094992226167308
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p7-c1",
+        "classify": 1.052892170989891,
+        "combine": 1.0640768001503065,
+        "summarize": 1.019985095852939
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p7-c2",
+        "classify": 2.253314180640405,
+        "combine": 3.1541353079159165,
+        "summarize": 2.825777817887391
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p7-c4",
+        "classify": 2.6632839422914114,
+        "combine": 1.9090608245143608,
+        "summarize": 1.9453029097459758
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p8-c1",
+        "classify": 1.1473629665646528,
+        "combine": 1.0403163600101237,
+        "summarize": 1.034086441009916
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p8-c2",
+        "classify": 2.29369236211805,
+        "combine": 2.7481201307167296,
+        "summarize": 2.285138853257419
+      },
+      {
+        "topology": "T1",
+        "config_id": "T1-masterWorker-fifo-p8-c4",
+        "classify": 3.1088979606476324,
+        "combine": 1.9034059393818883,
+        "summarize": 2.020488173662208
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p16-c1",
+        "chunk": 0.9956437827977672,
+        "classify": 1.0370450787045504,
+        "combine": 1.013973601792546,
+        "document-group": 1.009148177545924,
+        "summarize": 1.0096022256586337,
+        "topic-group": 0.9883229005335549
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p16-c2",
+        "chunk": 2.4062489552804247,
+        "classify": 2.3647238093402367,
+        "combine": 1.9412967050934766,
+        "document-group": 1.2408932304675513,
+        "summarize": 1.232438921654056,
+        "topic-group": 1.8051953131575604
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p16-c4",
+        "chunk": 1.9489373320490235,
+        "classify": 2.9059454728965948,
+        "combine": 1.7852748358396646,
+        "document-group": 1.9069792926092384,
+        "summarize": 1.9259552391866979,
+        "topic-group": 1.8767542013930356
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p4-c1",
+        "chunk": 1.0006060972815336,
+        "classify": 1.0159281765182608,
+        "combine": 0.9934238486968415,
+        "document-group": 1.0159926801752661,
+        "summarize": 1.0153450646042277,
+        "topic-group": 0.9751219491496573
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p4-c2",
+        "chunk": 1.9206682214165585,
+        "classify": 2.278353519037876,
+        "combine": 1.848982296027359,
+        "document-group": 1.2772475219322244,
+        "summarize": 1.2397717371072812,
+        "topic-group": 2.016367457491015
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p4-c4",
+        "chunk": 1.908064669045086,
+        "classify": 3.0634786012472848,
+        "combine": 1.566295776233509,
+        "document-group": 1.8459680950301176,
+        "summarize": 1.8883377354711393,
+        "topic-group": 1.7739317430823849
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p7-c1",
+        "chunk": 1.001835613414089,
+        "classify": 1.042302594543958,
+        "combine": 1.0046467208038825,
+        "document-group": 1.017860160915248,
+        "summarize": 1.0199266892458443,
+        "topic-group": 0.9899280116868664
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p7-c2",
+        "chunk": 2.58196874416655,
+        "classify": 1.9770267839647893,
+        "combine": 2.392186710963635,
+        "document-group": 1.5002537273270748,
+        "summarize": 1.4573747626778029,
+        "topic-group": 2.6104420586604626
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p7-c4",
+        "chunk": 1.9647171300222983,
+        "classify": 2.8440865695354933,
+        "combine": 2.077158279373558,
+        "document-group": 1.8917373290859185,
+        "summarize": 1.9347528446542217,
+        "topic-group": 1.85876908923612
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p8-c1",
+        "chunk": 0.9906952089638553,
+        "classify": 0.9941468918868825,
+        "combine": 0.9872406021000011,
+        "document-group": 0.9992507962696727,
+        "summarize": 1.0129746226654004,
+        "topic-group": 0.9659843526988666
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p8-c2",
+        "chunk": 1.9533037385884027,
+        "classify": 2.0872137774122925,
+        "combine": 1.7989191364618127,
+        "document-group": 1.5088539962987304,
+        "summarize": 1.4675720191949755,
+        "topic-group": 1.980839327294205
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-forkJoin-fifo-p8-c4",
+        "chunk": 1.9014592420845808,
+        "classify": 3.1493136213478126,
+        "combine": 2.0684081808561565,
+        "document-group": 1.8673102513830462,
+        "summarize": 1.912138580883563,
+        "topic-group": 1.8538955808922926
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p16-c1",
+        "chunk": 0.9920480799458641,
+        "classify": 1.0112624124558924,
+        "combine": 1.0140313605697104,
+        "document-group": 1.0189280242892071,
+        "summarize": 1.0105541543541348,
+        "topic-group": 0.9925933392713272
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p16-c2",
+        "chunk": 1.9639342419464152,
+        "classify": 2.2285615970916157,
+        "combine": 1.5265001712288933,
+        "document-group": 1.2180192521308124,
+        "summarize": 1.2350597081778674,
+        "topic-group": 1.223005910768594
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p16-c4",
+        "chunk": 1.9564654444064238,
+        "classify": 3.008989240924044,
+        "combine": 1.705071281834496,
+        "document-group": 1.9143518639774129,
+        "summarize": 1.925407773028403,
+        "topic-group": 2.1861044089033173
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p4-c1",
+        "chunk": 1.0000520337912895,
+        "classify": 1.0514934386232422,
+        "combine": 0.9968676372811496,
+        "document-group": 1.023829625015816,
+        "summarize": 1.0366015941484248,
+        "topic-group": 0.9943982235477676
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p4-c2",
+        "chunk": 3.1504341096414175,
+        "classify": 2.1758342722937742,
+        "combine": 2.4347300329524275,
+        "document-group": 1.2511643208706413,
+        "summarize": 1.2333979641011092,
+        "topic-group": 1.2387732465885228
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p4-c4",
+        "chunk": 1.9310238371275374,
+        "classify": 2.999737333506713,
+        "combine": 1.633934012263403,
+        "document-group": 1.859057033606043,
+        "summarize": 1.8574559592571145,
+        "topic-group": 1.934185532775721
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p7-c1",
+        "chunk": 1.0042087157544288,
+        "classify": 1.017521655048568,
+        "combine": 0.9790447899792175,
+        "document-group": 1.0147279976983283,
+        "summarize": 1.0197822354001667,
+        "topic-group": 0.98539863777823
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p7-c2",
+        "chunk": 2.5192504781189435,
+        "classify": 2.066441379516914,
+        "combine": 2.143420966118211,
+        "document-group": 1.2320409518082118,
+        "summarize": 1.2327634711360638,
+        "topic-group": 1.254044689710662
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p7-c4",
+        "chunk": 1.9709321054094797,
+        "classify": 2.8502103068834677,
+        "combine": 1.7091030021641334,
+        "document-group": 1.9218892690303278,
+        "summarize": 1.9084047122100045,
+        "topic-group": 2.083988663775233
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p8-c1",
+        "chunk": 1.0045456397785242,
+        "classify": 1.0323715911629958,
+        "combine": 0.9971421231570203,
+        "document-group": 1.0250487672857258,
+        "summarize": 1.0146497306023214,
+        "topic-group": 0.9735757782095098
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p8-c2",
+        "chunk": 2.3334974934422936,
+        "classify": 1.8141281318153268,
+        "combine": 1.5412575843774643,
+        "document-group": 1.228838263168128,
+        "summarize": 1.2356733224299128,
+        "topic-group": 1.2242141204367025
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-mapReducer-fifo-p8-c4",
+        "chunk": 1.9423970851137047,
+        "classify": 2.9326912976967257,
+        "combine": 1.6504967400448638,
+        "document-group": 1.8719544793590461,
+        "summarize": 1.9426658351481518,
+        "topic-group": 1.8963118359723334
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p16-c1",
+        "chunk": 0.9956601571987026,
+        "classify": 1.0456966186629366,
+        "combine": 1.0148984057136572,
+        "document-group": 1.0122527433599986,
+        "summarize": 1.020899705319754,
+        "topic-group": 0.992152622993476
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p16-c2",
+        "chunk": 2.2964335103263993,
+        "classify": 1.953557364579182,
+        "combine": 1.959644539026515,
+        "document-group": 1.2612981858457974,
+        "summarize": 1.319728394102397,
+        "topic-group": 2.2059704255794084
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p16-c4",
+        "chunk": 1.971862161412421,
+        "classify": 2.9439684180809174,
+        "combine": 1.8131738547743692,
+        "document-group": 1.8831239165700102,
+        "summarize": 1.911770457427249,
+        "topic-group": 1.8948405674751645
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p4-c1",
+        "chunk": 0.9940864648637058,
+        "classify": 1.0648690868880395,
+        "combine": 1.0220869963994859,
+        "document-group": 1.0136772968493275,
+        "summarize": 1.0215392729116093,
+        "topic-group": 1.0140837975187844
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p4-c2",
+        "chunk": 3.0600283802368096,
+        "classify": 2.0085403120192793,
+        "combine": 1.8645537750089274,
+        "document-group": 1.5692140707636832,
+        "summarize": 1.487553950289219,
+        "topic-group": 1.626175458720649
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p4-c4",
+        "chunk": 1.9615528281577426,
+        "classify": 3.000539564626204,
+        "combine": 1.809588978238242,
+        "document-group": 1.9059248453345625,
+        "summarize": 1.9406514221867108,
+        "topic-group": 1.9218678255965242
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p7-c1",
+        "chunk": 1.0050182596788275,
+        "classify": 1.031419575083088,
+        "combine": 1.0082070837937562,
+        "document-group": 1.0212707583918679,
+        "summarize": 1.0286761863238096,
+        "topic-group": 0.9869908184408669
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p7-c2",
+        "chunk": 2.1339431411807794,
+        "classify": 2.1683299686315274,
+        "combine": 1.8188149248690322,
+        "document-group": 1.261059199102795,
+        "summarize": 1.2898817096028097,
+        "topic-group": 1.737597912187665
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p7-c4",
+        "chunk": 1.9348762945235771,
+        "classify": 3.027511398462749,
+        "combine": 1.9933538289258983,
+        "document-group": 1.8718843229705693,
+        "summarize": 1.862596788065881,
+        "topic-group": 1.8698481904812914
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p8-c1",
+        "chunk": 0.9978940417040008,
+        "classify": 0.9915855053349838,
+        "combine": 1.0112568677698603,
+        "document-group": 1.0222246117553235,
+        "summarize": 1.026317256919271,
+        "topic-group": 0.9926746736844576
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p8-c2",
+        "chunk": 1.7007234396477355,
+        "classify": 2.1652619227394596,
+        "combine": 2.0994049708908435,
+        "document-group": 1.4356083026777113,
+        "summarize": 1.4420548439941794,
+        "topic-group": 1.7024429952410927
+      },
+      {
+        "topology": "T2",
+        "config_id": "T2-masterWorker-fifo-p8-c4",
+        "chunk": 1.9084770373345044,
+        "classify": 2.806058005039302,
+        "combine": 1.848704826994723,
+        "document-group": 1.8810620648983425,
+        "summarize": 1.903316130321399,
+        "topic-group": 1.8053028881356397
+      }
+    ]
+  },
+  "use": "Pass to run-benchmarks.py with --cost-profile; the profile must stay byte-identical for the campaign."
+}
