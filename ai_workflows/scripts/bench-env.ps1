@@ -26,7 +26,8 @@ Restore can restart them; a reboot also brings everything back.
 
 The script also sets OLLAMA_NUM_PARALLEL and OLLAMA_MAX_LOADED_MODELS for your
 user, restarts Ollama so they apply, and warns (without changing anything) about
-sleep settings, scheduled Defender scans, Windows Update, pending reboots, and
+sleep settings, Automatic Maintenance (which runs the scheduled Defender scan),
+Windows Update, pending reboots, and
 anything still using the GPU.
 #>
 [CmdletBinding()]
@@ -170,17 +171,29 @@ function Show-Checks {
     if ([Convert]::ToInt32($sleep, 16) -ne 0 -or [Convert]::ToInt32($hibernate, 16) -ne 0) {
         Write-Warning "Sleep or hibernate is enabled on AC power; set both to Never for the run."; $warnings++
     } else { Write-Host "Sleep/hibernate on AC: never" }
-    try {
-        $mp = Get-MpPreference
-        if ($mp.ScanScheduleDay -ne 8) {
-            $scanAt = [datetime]::Today.Add($mp.ScanScheduleTime)
-            if ($scanAt -lt (Get-Date)) { $scanAt = $scanAt.AddDays(1) }
-            if ($scanAt -lt (Get-Date).AddHours($RunHours)) {
-                Write-Warning "A scheduled Defender scan runs at $($scanAt.ToString('ddd HH:mm')), inside the next $RunHours h. Move it in Windows Security or plan around it."
-                $warnings++
-            } else { Write-Host "Next scheduled Defender scan: $($scanAt.ToString('ddd HH:mm'))" }
-        }
-    } catch { Write-Host "Defender schedule unavailable" }
+    # Defender's scheduled scan, disk optimization and cleanup run inside Windows Automatic
+    # Maintenance: daily at the maintenance time, and also whenever the PC looks idle.
+    $maintenance = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance" -ErrorAction SilentlyContinue
+    $boundary = [timespan]::FromHours(2)
+    if ($maintenance -and $maintenance."Activation Boundary") {
+        try { $boundary = ([datetime]$maintenance."Activation Boundary").TimeOfDay } catch { }
+    }
+    $maintenanceAt = [datetime]::Today.Add($boundary)
+    if ($maintenanceAt -lt (Get-Date)) { $maintenanceAt = $maintenanceAt.AddDays(1) }
+    $wake = if ($maintenance -and $null -ne $maintenance.WakeUp) { [int]$maintenance.WakeUp -eq 1 } else { $null }
+    if ($maintenanceAt -lt (Get-Date).AddHours($RunHours)) {
+        Write-Warning (("Automatic Maintenance (which runs the Defender scheduled scan) is set for {0}, inside the next {1} h. " +
+                        "Change it in Control Panel > Security and Maintenance > Maintenance > Change maintenance settings.") -f
+                       $maintenanceAt.ToString('ddd HH:mm'), $RunHours)
+        $warnings++
+    } else { Write-Host "Automatic Maintenance daily time: $($maintenanceAt.ToString('HH:mm'))" }
+    if ($wake -eq $true) {
+        Write-Warning "Scheduled maintenance may wake the computer; untick that option in the same Maintenance settings."; $warnings++
+    }
+    $scan = Get-ScheduledTask -TaskPath "\Microsoft\Windows\Windows Defender\" -TaskName "Windows Defender Scheduled Scan" -ErrorAction SilentlyContinue
+    if ($scan) {
+        Write-Host "Defender scheduled scan last ran $(($scan | Get-ScheduledTaskInfo).LastRunTime). It can also start when Windows considers the PC idle, even mid-run; stop it from the Maintenance panel if you see it, and keep real-time protection on."
+    }
     $pause = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings" -Name PauseUpdatesExpiryTime -ErrorAction SilentlyContinue
     if ($pause -and [datetime]$pause.PauseUpdatesExpiryTime -gt (Get-Date).AddHours($RunHours)) {
         Write-Host "Windows Update paused until $($pause.PauseUpdatesExpiryTime)"

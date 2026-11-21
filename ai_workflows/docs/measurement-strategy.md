@@ -169,7 +169,8 @@ python scripts/run-benchmarks.py --declared-server-parallelism 1 --inference-lim
 
 It closes every other third-party app and stops third-party services. It then sets
 `OLLAMA_NUM_PARALLEL` and `OLLAMA_MAX_LOADED_MODELS` for your user and restarts
-Ollama. Finally it warns about sleep, scheduled Defender scans, Windows Update,
+Ollama. Finally it warns about sleep, the Automatic Maintenance time (which runs the
+scheduled Defender scan), Windows Update,
 pending reboots, and other GPU users. It reports these but never changes security
 or update settings itself.
 

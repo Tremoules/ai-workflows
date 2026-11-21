@@ -71,10 +71,18 @@ comparable.
 
 1. Pause Windows Update for a week: Settings → Windows Update → Pause updates.
    Otherwise it can install updates and reboot mid-run.
-2. Check the Defender scan schedule. It currently runs daily at 02:00. Move it
-   outside the run window in Windows Security → Virus & threat protection → Manage
-   settings / Scan options, or start the run so that it finishes before 02:00.
-   Leave real-time protection on.
+2. Move Windows Automatic Maintenance out of the run window. Defender's scheduled scan
+   runs inside it, along with disk optimization and cleanup; Windows Security has no
+   setting for the scan time. Go to Control Panel → System and Security → Security and
+   Maintenance → expand **Maintenance** → **Change maintenance settings**:
+   - Set "Run maintenance tasks daily at" to a time you won't be benchmarking, such as
+     12:00. The default is 2:00 AM.
+   - Untick "Allow scheduled maintenance to wake up my computer at the scheduled time".
+
+   Windows also starts maintenance when it considers the PC idle, which can happen
+   mid-run because runs mostly use the GPU. If you are at the PC and see it running,
+   click **Stop maintenance** in the same panel. Don't disable maintenance itself,
+   and leave Defender's real-time protection on.
 3. Reboot, log in, and wait about 5 minutes for startup tasks to settle.
 4. Save any open work, then open PowerShell as administrator in the `ai_workflows`
    folder.
