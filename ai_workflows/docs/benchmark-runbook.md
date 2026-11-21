@@ -19,7 +19,7 @@ For how each tool works, see:
 | 2 | 1-rep pilot: does everything fit? | about 1 h |
 | 3 | 10-rep pilot: calibration data | one night |
 | 4 | Restore, calibrate and freeze the cost profile, review the pilot | 30 min |
-| 5 | Final campaign: 30 reps, both policies | several nights, resumable |
+| 5 | Final campaign: 30 reps, both policies, limits 1 and 4 | about 43 h over several nights, resumable |
 | 6 | Analyze and report | 15 min |
 
 Fixed choices for this campaign:
@@ -28,7 +28,10 @@ Fixed choices for this campaign:
 - Model `qwen3:4b-instruct` with the default generation settings: context 8192,
   1024 output tokens, 5 min request timeout.
 - Default T2 chunking: 1800 bytes per chunk, group size 2.
-- Client inference limits `1 2 4` and Ollama server parallelism `4`.
+- Ollama server parallelism `4`.
+- Client inference limits: the pilots measured `1 2 4`, and the final campaign uses
+  `1 4`. c = 2 was dropped because the backend's speed at c = 2 is bimodal and gives
+  no reliable benefit; see [pilot-findings.md](pilot-findings.md).
 - `GOMAXPROCS=8`.
 
 Keep all of these identical across the pilots and the campaign. If you change one,
@@ -226,26 +229,47 @@ python scripts\run-benchmarks.py --resume output\benchmarks\pilot-large-r10
 
 ## 5. Final campaign
 
-This is the full matrix: T1 and T2, three executors, FIFO and criticalPath, workers
-4 7 8 16, client limits 1 2 4, plus the sequential baselines. That's 146
-configurations × 30 repetitions = 4,380 runs, which is several nights.
+The full matrix covers:
+
+- topologies T1 and T2
+- three executors
+- FIFO and criticalPath
+- workers 4 7 8 16
+- client limits **1 and 4**
+- the sequential baselines
+
+That's 98 configurations × 30 repetitions = 2,940 runs. The pilot timings estimate
+about 43 h, plus up to 7 h of supplemental rounds, over several nights. c = 2 is left
+out on purpose; [pilot-findings.md](pilot-findings.md) records why, for the report.
 
 1. Get the ETA first:
 
    ```powershell
-   python scripts\run-benchmarks.py --dry-run --inference-limits 1 2 4 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --eta-from output\benchmarks\pilot-large-r10\runs.csv
+   python scripts\run-benchmarks.py --dry-run --inference-limits 1 4 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --eta-from output\benchmarks\pilot-large-r10\runs.csv
    ```
 
-2. Do phase 1, then start:
+2. Do phase 1. Optionally, start the GPU log in a second window; it reads the GPU
+   every 5 s, which costs essentially nothing, and it explains backend behaviour
+   afterwards:
 
    ```powershell
-   python scripts\run-benchmarks.py --inference-limits 1 2 4 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 4 --campaign-id campaign-large-q4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, MAX_LOADED_MODELS=1, AC power"
+   nvidia-smi --query-gpu=timestamp,pstate,clocks.sm,clocks.mem,power.draw,temperature.gpu,utilization.gpu,memory.used --format=csv -l 5 -f output\benchmarks\campaign-large-q4-gpu.csv
    ```
 
-3. Each morning, press Ctrl-C if it's still running and you need the machine. The
-   current run is kept as `interrupted` and retried later. Restore
+   On later nights, use a new file name each time, such as `campaign-large-q4-gpu-2.csv`,
+   because `-f` overwrites.
+
+3. Start the campaign:
+
+   ```powershell
+   python scripts\run-benchmarks.py --inference-limits 1 4 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 4 --campaign-id campaign-large-q4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, MAX_LOADED_MODELS=1, AC power; c=2 excluded per docs/pilot-findings.md"
+   ```
+
+4. Each morning, if it's still running and you need the machine, press Ctrl-C in the
+   runner window, and in the GPU-log window if you use one. The current run is kept as
+   `interrupted` and retried later. Restore
    (`.\scripts\bench-env.ps1 -Mode Restore -Apply`) and use the PC normally.
-4. Each evening, do phase 1 again and resume:
+5. Each evening, do phase 1 again, start the GPU log under a new file name, and resume:
 
    ```powershell
    python scripts\run-benchmarks.py --resume output\benchmarks\campaign-large-q4
@@ -254,7 +278,7 @@ configurations × 30 repetitions = 4,380 runs, which is several nights.
    Each resume is a new session with a fresh warm-up, and the analyzer's timeline
    figure marks it. Keep the evening preparation identical.
 
-5. To check progress at any time, without stopping the campaign:
+6. To check progress at any time, without stopping the campaign:
 
    ```powershell
    .venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\campaign-large-q4\runs.csv --no-figures
