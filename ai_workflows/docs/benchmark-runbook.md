@@ -21,6 +21,7 @@ For how each tool works, see:
 | 4 | Restore, calibrate and freeze the cost profile, review the pilot | 30 min |
 | 5 | Final campaign: 30 reps, both policies, limits 1 and 4 | about 43 h over several nights, resumable |
 | 6 | Analyze and report | 15 min |
+| 7 | Capacity experiment: c = 4 vs c = 8 on each topology's best setup | about 2.5 h |
 
 Fixed choices for this campaign:
 
@@ -322,6 +323,125 @@ When writing it up:
 - T2/T1 compares different work.
 - Per-task CPU timings on this host are quantized to about 0.5 ms.
 - Summary quality is unevaluated unless you apply a rubric.
+
+## 7. Capacity experiment: does c = 8 help?
+
+Run this after the final campaign. It asks one question: on each topology's best
+configuration, does raising the client inference limit from 4 to 8 reduce makespan?
+Everything except c stays fixed.
+
+### Why it needs a different server setup
+
+With `OLLAMA_NUM_PARALLEL=4`, a client limit of 8 only queues requests at the server.
+A real test needs 8 server slots. On the RTX 3080, 8 slots at 8192 tokens with the
+default 16-bit KV cache need about 11.8 GB of VRAM, more than the card's 10 GB:
+
+- model weights: 2.4 GB
+- KV cache: 9.2 GB
+- compute buffers: about 0.3 GB
+
+This experiment therefore uses an **8-bit KV cache** (`q8_0`, which requires flash
+attention). That brings 8 slots to about 7.3 GB.
+
+Because the server setup differs from the campaign's, **both limits are re-measured
+on this server, in the same randomized rounds.** Compare c = 8 with c = 4 from this
+experiment only, never with the campaign's c = 4 numbers. Otherwise the server change
+and the limit change cannot be separated.
+
+### 1. Pick each topology's best setup
+
+Open `output\benchmarks\campaign-large-q4\analysis\report.md`, section "Ranking". For
+each topology, note the leader's executor, policy, and worker count p.
+
+- **If p is below 8** (4 or 7): c = 8 cannot use more than p workers, so use **p = 16**
+  for both limits in that topology.
+- **If the report says the data does not establish a winner:** use the configuration
+  with the lowest observed median, as the report names it. Mention in the write-up that
+  it is not a clear winner.
+
+For example, if T1's leader is `T1-masterWorker-fifo-p16-c4` and T2's leader is
+`T2-forkJoin-criticalPath-p8-c4`, then:
+
+- T1 uses `masterWorker`, `fifo`, p = 16.
+- T2 uses `forkJoin`, `criticalPath`, p = 8.
+
+### 2. Prepare the machine with 8 slots and the 8-bit cache
+
+Do phase 1, but apply with these options:
+
+```powershell
+.\scripts\bench-env.ps1 -Apply -OllamaParallel 8 -OllamaKvCacheType q8_0
+```
+
+It should end with `OLLAMA_NUM_PARALLEL=8, ..., OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1`.
+
+### 3. Run one small campaign per topology
+
+Each campaign has a sequential baseline, the best setup at c = 4, and the same setup at
+c = 8. That's 3 configurations × 30 repetitions. Replace `<EXECUTOR>`, `<POLICY>`, and
+`<P>` with the values from step 1. `--cost-profile` is only needed when the policy is
+`criticalPath`, but it is harmless otherwise.
+
+```powershell
+python scripts\run-benchmarks.py --topologies T1 --executors <EXECUTOR> --policies <POLICY> --workers <P> --inference-limits 4 8 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 8 --campaign-id capacity-t1-q8 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=8, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; capacity experiment c=4 vs c=8"
+```
+
+```powershell
+python scripts\run-benchmarks.py --topologies T2 --executors <EXECUTOR> --policies <POLICY> --workers <P> --inference-limits 4 8 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 8 --campaign-id capacity-t2-q8 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=8, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; capacity experiment c=4 vs c=8"
+```
+
+Use the GPU log here too, with files `capacity-t1-q8-gpu.csv` and
+`capacity-t2-q8-gpu.csv`. The dry run estimates about 35 min for T1 and up to about
+2 h 15 min for T2. Those figures are pessimistic, because the c = 8 runs have no pilot
+timing yet. Add `--dry-run` to either command to see the estimate first.
+
+**Check that the model fits on the GPU.** This matters: if Ollama moved part of the
+model to the CPU, every number is invalid. Once the first campaign has finished its
+warm-up, run these in another window:
+
+```powershell
+ollama ps
+```
+
+```powershell
+Select-String -Path output\bench-env\ollama-serve.log -Pattern "offloaded .* layers to GPU","n_seq_max","llama_kv_cache: size" | Select-Object -Last 3
+```
+
+`ollama ps` must show `100% GPU`. The log must show `offloaded 37/37 layers to GPU`,
+`n_seq_max = 8`, and a KV cache with `K (q8_0)`. If it does not fit, stop and note it.
+"8 slots do not fit in 10 GB even with an 8-bit cache" is itself a result.
+
+### 4. Analyze and compare
+
+```powershell
+.venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\capacity-t1-q8\runs.csv
+```
+
+```powershell
+.venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\capacity-t2-q8\runs.csv
+```
+
+In each `analysis\comparisons.csv`, the row with `comparison = inference_limit`,
+labelled `c4 vs c8`, is the answer. Its ratio is median(c = 4) / median(c = 8), so a
+value above 1 means c = 8 is faster, with a 95% CI over paired rounds. Report it next
+to:
+
+- the speedup against sequential at both limits (`comparison = speedup`)
+- HTTP p95 and output tokens per workflow second from `summary.csv`, which show
+  whether c = 8 raises throughput or only latency
+- the GPU log, to compare utilization and power at c = 4 and c = 8
+
+### 5. Return to the normal setup
+
+Re-apply without the cache option, or reboot and run the next phase 1 as usual. Any
+`bench-env -Apply` without `-OllamaKvCacheType` clears the 8-bit cache settings, and
+`-OllamaParallel 4` restores 4 slots:
+
+```powershell
+.\scripts\bench-env.ps1 -Apply -OllamaParallel 4
+```
+
+Then `.\scripts\bench-env.ps1 -Mode Restore -Apply`, or reboot, to get your apps back.
 
 ## Troubleshooting
 

@@ -25,7 +25,8 @@ first. Stopped services and closed apps are recorded under output/bench-env/ so
 Restore can restart them; a reboot also brings everything back.
 
 The script also sets OLLAMA_NUM_PARALLEL and OLLAMA_MAX_LOADED_MODELS for your
-user, restarts Ollama so they apply, and warns (without changing anything) about
+user (plus OLLAMA_KV_CACHE_TYPE and OLLAMA_FLASH_ATTENTION when -OllamaKvCacheType
+is given, and clears them otherwise), restarts Ollama so they apply, and warns (without changing anything) about
 sleep settings, Automatic Maintenance (which runs the scheduled Defender scan),
 Windows Update, pending reboots, and
 anything still using the GPU.
@@ -37,6 +38,11 @@ param(
     [switch]$Apply,
     [int]$OllamaParallel = 4,
     [int]$OllamaMaxLoadedModels = 1,
+    # KV-cache type for the server ("" keeps Ollama's default f16). Quantized types
+    # need flash attention, which the script then enables. Used by the c=8 capacity
+    # experiment (runbook phase 7); leave empty for the main campaign.
+    [ValidateSet("", "f16", "q8_0", "q4_0")]
+    [string]$OllamaKvCacheType = "",
     [string[]]$Keep = @("tailscale", "tailscaled", "tailscale-ipn", "Tailscale"),
     [int]$GraceSeconds = 5,
     [int]$RunHours = 12
@@ -150,6 +156,14 @@ function Restart-Ollama {
     [Environment]::SetEnvironmentVariable("OLLAMA_MAX_LOADED_MODELS", "$OllamaMaxLoadedModels", "User")
     $env:OLLAMA_NUM_PARALLEL = "$OllamaParallel"
     $env:OLLAMA_MAX_LOADED_MODELS = "$OllamaMaxLoadedModels"
+    # Every Apply sets the cache settings explicitly, so a later run without
+    # -OllamaKvCacheType returns to the calibrated default instead of inheriting them.
+    $kv = if ($OllamaKvCacheType -and $OllamaKvCacheType -ne "f16") { $OllamaKvCacheType } else { $null }
+    $flash = if ($kv) { "1" } else { $null }
+    [Environment]::SetEnvironmentVariable("OLLAMA_KV_CACHE_TYPE", $kv, "User")
+    [Environment]::SetEnvironmentVariable("OLLAMA_FLASH_ATTENTION", $flash, "User")
+    [Environment]::SetEnvironmentVariable("OLLAMA_KV_CACHE_TYPE", $kv, "Process")
+    [Environment]::SetEnvironmentVariable("OLLAMA_FLASH_ATTENTION", $flash, "Process")
     # Run only the server, hidden: the desktop app opens a window and checks for updates
     # hourly, and a mid-campaign update would change the backend version.
     $server = Get-OllamaExe
@@ -164,7 +178,8 @@ function Restart-Ollama {
         Start-Sleep -Seconds 1
         try {
             $version = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/version" -TimeoutSec 2
-            Write-Host "Ollama $($version.version) is up with OLLAMA_NUM_PARALLEL=$OllamaParallel, OLLAMA_MAX_LOADED_MODELS=$OllamaMaxLoadedModels"
+            $cache = if ($kv) { "OLLAMA_KV_CACHE_TYPE=$kv, OLLAMA_FLASH_ATTENTION=1" } else { "default KV cache (f16)" }
+            Write-Host "Ollama $($version.version) is up with OLLAMA_NUM_PARALLEL=$OllamaParallel, OLLAMA_MAX_LOADED_MODELS=$OllamaMaxLoadedModels, $cache"
             return
         } catch { }
     }
@@ -213,7 +228,9 @@ function Show-Checks {
     if ($pending) { Write-Warning "A reboot is pending; reboot before starting."; $warnings++ }
     $uptime = (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
     Write-Host ("Uptime: {0:%d}d {0:hh}h {0:mm}m (a fresh reboot before the run is best)" -f $uptime)
-    Write-Host "OLLAMA_NUM_PARALLEL=$([Environment]::GetEnvironmentVariable('OLLAMA_NUM_PARALLEL','User'))  OLLAMA_MAX_LOADED_MODELS=$([Environment]::GetEnvironmentVariable('OLLAMA_MAX_LOADED_MODELS','User'))"
+    $userEnv = { param($name) $value = [Environment]::GetEnvironmentVariable($name, 'User'); if ($value) { $value } else { '(unset)' } }
+    Write-Host ("Ollama settings: OLLAMA_NUM_PARALLEL={0}  OLLAMA_MAX_LOADED_MODELS={1}  OLLAMA_KV_CACHE_TYPE={2}  OLLAMA_FLASH_ATTENTION={3}" -f
+                (& $userEnv 'OLLAMA_NUM_PARALLEL'), (& $userEnv 'OLLAMA_MAX_LOADED_MODELS'), (& $userEnv 'OLLAMA_KV_CACHE_TYPE'), (& $userEnv 'OLLAMA_FLASH_ATTENTION'))
     if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
         $gpu = nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu,temperature.gpu --format=csv,noheader
         Write-Host "GPU memory used/total, utilization, temperature: $gpu"
