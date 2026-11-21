@@ -112,6 +112,9 @@ singletons, and empty inputs. All plans and resolved dependencies are saved.
 Add `-metrics` to collect timings and traces with live task output disabled.
 See the [run-record specification](docs/run-records.md) for the schema and the
 [measurement strategy](docs/measurement-strategy.md) for comparing executors.
+The [benchmark runbook](docs/benchmark-runbook.md) gives the full step-by-step
+procedure for the measured campaign: machine preparation, pilots, cost-profile
+calibration, the campaign itself, and analysis.
 
 Every successful run creates a new `../output/runs/run-*/` directory:
 

@@ -91,6 +91,9 @@ host under controlled load, with output quality checked separately.
 
 ## Benchmark campaigns
 
+For the ordered, step-by-step procedure on the benchmark host, follow the
+[benchmark runbook](benchmark-runbook.md). This section explains the tools.
+
 `scripts/run-benchmarks.py` runs the full measured matrix. `scripts/analyze-benchmarks.py`
 turns its CSV into statistics, figures, and a report. Each campaign is self-contained:
 
@@ -153,6 +156,52 @@ python scripts/run-benchmarks.py --purpose pilot --repetitions 3 --declared-serv
 python scripts/run-benchmarks.py --declared-server-parallelism 1 --inference-limits 1 2 4 \
   --dataset data/examples/document-analysis-large --cost-profile data/costs/<frozen-profile>.json
 ```
+
+### Prepare the Windows host
+
+`scripts/bench-env.ps1` quiets the machine with an allowlist. It keeps:
+
+- everything under `C:\Windows`, which includes the system, display drivers, and audio
+- security software
+- Ollama, Python, and Go
+- your terminal
+- Tailscale, unless you change `-Keep`
+
+It closes every other third-party app and stops third-party services. It then sets
+`OLLAMA_NUM_PARALLEL` and `OLLAMA_MAX_LOADED_MODELS` for your user and restarts
+Ollama. Finally it warns about sleep, scheduled Defender scans, Windows Update,
+pending reboots, and other GPU users. It reports these but never changes security
+or update settings itself.
+
+```powershell
+.\scripts\bench-env.ps1                          # dry run: show what would stop
+.\scripts\bench-env.ps1 -Apply -OllamaParallel 4 # elevated terminal; save your work first
+.\scripts\bench-env.ps1 -Mode Check              # re-check just before starting
+.\scripts\bench-env.ps1 -Mode Restore -Apply     # afterwards (or reboot)
+```
+
+Use the same preparation for the pilot and the campaign. Pass the same
+`-OllamaParallel` value as `--declared-server-parallelism`. A fresh reboot first,
+then a few minutes for startup tasks to settle, gives the cleanest baseline.
+
+### Calibrate the cost profile
+
+criticalPath needs a frozen, measured profile before the evaluation campaign.
+Run a FIFO-only pilot with the campaign's dataset, model, generation settings, and
+client limits. Run it under the same machine conditions as the campaign. Then
+derive the profile from the pilot's sequential runs:
+
+```sh
+python scripts/run-benchmarks.py --purpose pilot --repetitions 10 --policies fifo \
+  --inference-limits 1 2 4 --declared-server-parallelism <q> \
+  --dataset data/examples/document-analysis-large
+python scripts/calibrate-cost-profile.py --campaign output/benchmarks/<pilot-id>
+```
+
+The result is `data/costs/<model>-<dataset>-sequential-v1.json`, plus a
+`.calibration.json` sidecar. Pass that file as `--cost-profile` to the campaign. The
+same pilot's `runs.csv` also calibrates `--dry-run --eta-from`. See
+[data/costs/README.md](../data/costs/README.md#measured-profiles) for the estimator.
 
 ### Warm-up and restarts
 

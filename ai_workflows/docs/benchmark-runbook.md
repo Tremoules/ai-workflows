@@ -1,0 +1,302 @@
+# Benchmark runbook
+
+This is the full, ordered procedure for the benchmark campaign on the Windows
+RTX 3080 host: preparing the machine, the pilots, calibrating the cost profile,
+and the final campaign. Run every command in PowerShell from the `ai_workflows`
+folder, the one that contains `engine/` and `scripts/`.
+
+For how each tool works, see:
+
+- [measurement-strategy.md](measurement-strategy.md#benchmark-campaigns) for the
+  runner, the analyzer, and what makes a run usable
+- [data/costs/README.md](../data/costs/README.md#measured-profiles) for how the cost
+  profile is estimated
+
+| Phase | What | Typical length |
+| --- | --- | --- |
+| 0 | One-time setup | 10 min |
+| 1 | Prepare the machine (every session) | 10 min |
+| 2 | 1-rep pilot: does everything fit? | about 1 h |
+| 3 | 10-rep pilot: calibration data | one night |
+| 4 | Restore, calibrate and freeze the cost profile, review the pilot | 30 min |
+| 5 | Final campaign: 30 reps, both policies | several nights, resumable |
+| 6 | Analyze and report | 15 min |
+
+Fixed choices for this campaign:
+
+- Dataset `data/examples/document-analysis-large`, so T1 and T2 share one corpus.
+- Model `qwen3:4b-instruct` with the default generation settings: context 8192,
+  1024 output tokens, 5 min request timeout.
+- Default T2 chunking: 1800 bytes per chunk, group size 2.
+- Client inference limits `1 2 4` and Ollama server parallelism `4`.
+- `GOMAXPROCS=8`.
+
+Keep all of these identical across the pilots and the campaign. If you change one,
+recalibrate.
+
+---
+
+## 0. One-time setup
+
+1. Check that Go and Python 3.8+ are on PATH (`go version`, `python --version`), and
+   that Ollama is installed with the model pulled:
+
+   ```powershell
+   ollama pull qwen3:4b-instruct
+   ```
+
+2. Create the analysis environment. Only the analyzer needs it; the runner uses
+   the standard library.
+
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\python -m pip install -r scripts\requirements-analysis.txt
+   ```
+
+3. Confirm the scripts work without a GPU or Ollama:
+
+   ```powershell
+   .venv\Scripts\python -m unittest discover -s scripts\tests
+   ```
+
+4. Optional but recommended: in Task Manager → Startup apps, turn off launchers you
+   don't need at every login (Steam, Epic, GOG, Riot, Overwolf, Discord, and so on).
+   Every reboot then starts cleaner.
+
+## 1. Prepare the machine (before every run session)
+
+Do this before phase 2, phase 3, and every night of phase 5. The machine must be
+in the same state each time, otherwise timings from different sessions aren't
+comparable.
+
+1. Pause Windows Update for a week: Settings → Windows Update → Pause updates.
+   Otherwise it can install updates and reboot mid-run.
+2. Check the Defender scan schedule. It currently runs daily at 02:00. Move it
+   outside the run window in Windows Security → Virus & threat protection → Manage
+   settings / Scan options, or start the run so that it finishes before 02:00.
+   Leave real-time protection on.
+3. Reboot, log in, and wait about 5 minutes for startup tasks to settle.
+4. Save any open work, then open PowerShell as administrator in the `ai_workflows`
+   folder.
+5. Preview what will be stopped (this changes nothing):
+
+   ```powershell
+   .\scripts\bench-env.ps1
+   ```
+
+6. Apply it. This closes non-essential apps, stops third-party services, sets
+   `OLLAMA_NUM_PARALLEL=4` and `OLLAMA_MAX_LOADED_MODELS=1`, and restarts Ollama:
+
+   ```powershell
+   .\scripts\bench-env.ps1 -Apply -OllamaParallel 4
+   ```
+
+7. Read the warnings at the end. Aim for "Environment looks ready" before starting.
+   You can re-check at any time with:
+
+   ```powershell
+   .\scripts\bench-env.ps1 -Mode Check
+   ```
+
+8. Start the run from this same window and leave the machine alone. Don't play,
+   browse, stream, or remote-desktop into it. Checking `runs.csv` over Tailscale/SSH
+   is fine.
+
+If PowerShell refuses to run the script because of the execution policy, run it
+for this window only:
+`powershell -ExecutionPolicy Bypass -File .\scripts\bench-env.ps1 -Apply -OllamaParallel 4`.
+
+## 2. One-rep pilot: does everything fit?
+
+This runs every FIFO configuration once on the real model, 74 runs in about an
+hour. It checks:
+
+- that c=4 fits in VRAM
+- that warm-up keeps the model resident
+- that nothing times out
+
+It also measures real run times for the ETA.
+
+```powershell
+python scripts\run-benchmarks.py --purpose pilot --repetitions 1 --policies fifo --inference-limits 1 2 4 --dataset data\examples\document-analysis-large --declared-server-parallelism 4 --campaign-id pilot-large-r1 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, MAX_LOADED_MODELS=1, AC power"
+```
+
+When it finishes, check that:
+
+- The last line says `Finished · 0 incomplete configuration(s)`, and no lines
+  printed `unusable:`.
+- The model stayed loaded. In `output\benchmarks\pilot-large-r1\sessions.jsonl`, the
+  `residency_after_warmup` event should show `"resident": true`.
+- The run took the time you expect. This prints the ETA for the 10-rep pilot without
+  running anything:
+
+  ```powershell
+  python scripts\run-benchmarks.py --dry-run --repetitions 10 --policies fifo --inference-limits 1 2 4 --dataset data\examples\document-analysis-large --eta-from output\benchmarks\pilot-large-r1\runs.csv
+  ```
+
+If runs failed or timed out, stop here and look at the `issues` column of
+`output\benchmarks\pilot-large-r1\runs.csv` before going on. If a configuration
+does not fit at c=4, the fix is a lower server parallelism. That changes the
+fixed choices above.
+
+## 3. Ten-rep pilot: calibration data
+
+This is the same matrix with 10 repetitions, 740 runs, about one night. It is
+**calibration only** and never counts toward the final results.
+
+Repeat phase 1 first, then:
+
+```powershell
+python scripts\run-benchmarks.py --purpose pilot --repetitions 10 --policies fifo --inference-limits 1 2 4 --dataset data\examples\document-analysis-large --declared-server-parallelism 4 --campaign-id pilot-large-r10 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, MAX_LOADED_MODELS=1, AC power"
+```
+
+If it stops (Ctrl-C, crash, reboot, power cut), redo phase 1 and continue. Finished
+runs are never repeated:
+
+```powershell
+python scripts\run-benchmarks.py --resume output\benchmarks\pilot-large-r10
+```
+
+## 4. Restore, calibrate, review
+
+1. Bring the machine back to normal (or just reboot):
+
+   ```powershell
+   .\scripts\bench-env.ps1 -Mode Restore -Apply
+   ```
+
+2. Derive the cost profile from the pilot's sequential runs. Check the table it
+   prints first:
+
+   ```powershell
+   python scripts\calibrate-cost-profile.py --campaign output\benchmarks\pilot-large-r10 --dry-run
+   ```
+
+   Inference families (`classify`, `summarize`, `chunk`, `document-group`,
+   `topic-group`, `combine`) should be in the hundreds of ms to seconds. CPU families
+   should be in µs to ms. A few CPU families may say "floored at 1 ns", which is fine
+   and is caused by the coarse Windows clock.
+
+3. Write it:
+
+   ```powershell
+   python scripts\calibrate-cost-profile.py --campaign output\benchmarks\pilot-large-r10
+   ```
+
+   This creates:
+
+   - `data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json`
+   - its `.calibration.json` sidecar
+
+4. Look at the `sensitivity` section of the sidecar. It shows concurrent inference
+   time divided by sequential time, per family and configuration. Values that grow
+   a lot with the client limit mean contention reshapes the cost ratios. Note that
+   in the report.
+5. Analyze the pilot. This is useful for the ETA, variability, and failure rates,
+   not as results:
+
+   ```powershell
+   .venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\pilot-large-r10\runs.csv
+   ```
+
+   Open `output\benchmarks\pilot-large-r10\analysis\report.md`. Check:
+
+   - the failure table
+   - the assignment accuracy, which should be high on this dataset
+   - how wide the speedup CIs are at n=10, since they shrink at n=30
+
+6. Freeze the profile by committing it. From then on, the file must stay
+   byte-identical for the whole campaign; the runner checks its hash.
+
+   ```powershell
+   git add data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.calibration.json
+   git commit -m "Add measured cost profile for qwen3:4b-instruct on document-analysis-large"
+   ```
+
+## 5. Final campaign
+
+This is the full matrix: T1 and T2, three executors, FIFO and criticalPath, workers
+4 7 8 16, client limits 1 2 4, plus the sequential baselines. That's 146
+configurations × 30 repetitions = 4,380 runs, which is several nights.
+
+1. Get the ETA first:
+
+   ```powershell
+   python scripts\run-benchmarks.py --dry-run --inference-limits 1 2 4 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --eta-from output\benchmarks\pilot-large-r10\runs.csv
+   ```
+
+2. Do phase 1, then start:
+
+   ```powershell
+   python scripts\run-benchmarks.py --inference-limits 1 2 4 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 4 --campaign-id campaign-large-q4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, MAX_LOADED_MODELS=1, AC power"
+   ```
+
+3. Each morning, press Ctrl-C if it's still running and you need the machine. The
+   current run is kept as `interrupted` and retried later. Restore
+   (`.\scripts\bench-env.ps1 -Mode Restore -Apply`) and use the PC normally.
+4. Each evening, do phase 1 again and resume:
+
+   ```powershell
+   python scripts\run-benchmarks.py --resume output\benchmarks\campaign-large-q4
+   ```
+
+   Each resume is a new session with a fresh warm-up, and the analyzer's timeline
+   figure marks it. Keep the evening preparation identical.
+
+5. To check progress at any time, without stopping the campaign:
+
+   ```powershell
+   .venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\campaign-large-q4\runs.csv --no-figures
+   ```
+
+   The report is labelled PROVISIONAL until every configuration has 30 usable runs.
+
+The campaign is done when the runner prints
+`Finished · 0 incomplete configuration(s)`. If configurations stay incomplete after
+the supplemental rounds, they are reported as incomplete; nothing is hidden.
+
+Never change these mid-campaign:
+
+- the dataset or the cost profile file
+- the model or Ollama version
+- Ollama's settings
+- the code: the binary is built once per campaign
+- how you prepare the machine
+
+The resume refuses to continue if the dataset, profile, binary, or model changed.
+
+## 6. Analyze and report
+
+```powershell
+.venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\campaign-large-q4\runs.csv
+```
+
+Outputs in `output\benchmarks\campaign-large-q4\analysis\`:
+
+- `report.md`: completeness, failures, ranking per topology (with whether the data
+  separates the leaders), workload and quality, the three metric views, and figures.
+- `summary.csv`: one row per configuration.
+- `comparisons.csv`: paired speedups and executor/policy/worker/limit/topology
+  comparisons, with 95% CIs.
+- `figures/`: makespan box plots, speedup vs workers, throughput and HTTP p95 vs
+  client limit, CPU/lexical timings, and a timeline by execution order.
+
+When writing it up:
+
+- Speedups with a client limit above 1 are labelled `configuration_speedup`.
+- T2/T1 compares different work.
+- Per-task CPU timings on this host are quantized to about 0.5 ms.
+- Summary quality is unevaluated unless you apply a rubric.
+
+## Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| `Ollama is not reachable` | Start Ollama (or rerun `bench-env.ps1 -Apply`), then start or resume again. |
+| `model is not resident after warm-up` | VRAM is taken by something else: check `nvidia-smi` and `bench-env.ps1 -Mode Check`. |
+| Many `runner status timeout` | The run exceeded `--run-timeout` (default 30 min). Look at that run's `console.log`. |
+| `Ollama version changed` on resume | Ollama auto-updated. Results across versions aren't comparable; resume with `--allow-backend-change` only if you accept that, and it is recorded. |
+| `model digest changed` | The model was re-pulled. Start a new campaign. |
+| `dataset fingerprint changed` / `cost profile changed` | Something edited the inputs. Restore them from git and resume. |
+| `runs.csv` looks wrong or was deleted | Rebuild it from the per-run folders: `python scripts\run-benchmarks.py --export-only output\benchmarks\<id>` |
+| Something you need was closed by `bench-env` | `.\scripts\bench-env.ps1 -Mode Restore -Apply`, or reboot. |
