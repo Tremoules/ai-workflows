@@ -206,17 +206,22 @@ function Show-Checks {
     $maintenanceAt = [datetime]::Today.Add($boundary)
     if ($maintenanceAt -lt (Get-Date)) { $maintenanceAt = $maintenanceAt.AddDays(1) }
     $wake = if ($maintenance -and $null -ne $maintenance.WakeUp) { [int]$maintenance.WakeUp -eq 1 } else { $null }
-    if ($maintenanceAt -lt (Get-Date).AddHours($RunHours)) {
+    $disabled = $maintenance -and $null -ne $maintenance.MaintenanceDisabled -and [int]$maintenance.MaintenanceDisabled -eq 1
+    if ($disabled) {
+        Write-Host "Automatic Maintenance: disabled (MaintenanceDisabled=1). Re-enable it and run a Defender quick scan when the benchmarks are done."
+    } elseif ($maintenanceAt -lt (Get-Date).AddHours($RunHours)) {
         Write-Warning (("Automatic Maintenance (which runs the Defender scheduled scan) is set for {0}, inside the next {1} h. " +
                         "Change it in Control Panel > Security and Maintenance > Maintenance > Change maintenance settings.") -f
                        $maintenanceAt.ToString('ddd HH:mm'), $RunHours)
         $warnings++
     } else { Write-Host "Automatic Maintenance daily time: $($maintenanceAt.ToString('HH:mm'))" }
-    if ($wake -eq $true) {
+    if (-not $disabled -and $wake -eq $true) {
         Write-Warning "Scheduled maintenance may wake the computer; untick that option in the same Maintenance settings."; $warnings++
     }
     $scan = Get-ScheduledTask -TaskPath "\Microsoft\Windows\Windows Defender\" -TaskName "Windows Defender Scheduled Scan" -ErrorAction SilentlyContinue
-    if ($scan) {
+    if ($scan -and $disabled) {
+        Write-Host "Defender scheduled scan last ran $(($scan | Get-ScheduledTaskInfo).LastRunTime); it will not run while maintenance is disabled. Real-time protection stays on."
+    } elseif ($scan) {
         Write-Host "Defender scheduled scan last ran $(($scan | Get-ScheduledTaskInfo).LastRunTime). It can also start when Windows considers the PC idle, even mid-run; stop it from the Maintenance panel if you see it, and keep real-time protection on."
     }
     $pause = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings" -Name PauseUpdatesExpiryTime -ErrorAction SilentlyContinue
@@ -234,7 +239,21 @@ function Show-Checks {
     if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
         $gpu = nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu,temperature.gpu --format=csv,noheader
         Write-Host "GPU memory used/total, utilization, temperature: $gpu"
-        $apps = nvidia-smi --query-compute-apps=process_name --format=csv,noheader 2>$null | Where-Object { $_ -and $_ -notmatch '\\Windows\\' -and $_ -notmatch 'ollama' }
+        $apps = @()
+        foreach ($line in nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader 2>$null) {
+            if (-not $line) { continue }
+            $gpuPid, $name = $line -split ',\s*', 2
+            if ($name -match '\\Windows\\' -or $name -match 'ollama') { continue }
+            # Web views hosted by Windows itself (Search, Start, Widgets) restart on their own and sit idle.
+            if ($name -match 'msedgewebview2') {
+                $owner = Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$gpuPid)" -ErrorAction SilentlyContinue
+                while ($owner -and $owner.Name -eq 'msedgewebview2.exe') {
+                    $owner = Get-CimInstance Win32_Process -Filter "ProcessId=$($owner.ParentProcessId)" -ErrorAction SilentlyContinue
+                }
+                if ($owner -and $owner.ExecutablePath -and $owner.ExecutablePath.StartsWith($WindowsDir, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            }
+            $apps += $name
+        }
         if ($apps) { Write-Warning "Other processes still use the GPU: $(($apps | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')"; $warnings++ }
     }
     $load = (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
