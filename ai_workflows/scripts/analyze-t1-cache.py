@@ -145,6 +145,11 @@ def main() -> None:
     comp.to_csv(out_dir / "t1-cache-comparisons.csv", index=False, lineterminator="\n")
 
     print(f"T1 runs: {len(data)}  hit: {(data.stratum == 'hit').sum()}  miss: {(data.stratum == 'miss').sum()}")
+    between = data[CACHE].between(0.3, 0.8, inclusive="neither").sum()
+    print(f"runs between the modes (cached share 0.3-0.8): {between}"
+          + ("" if between == 0 else "  <- the hit/miss split is not clean; check before using these results"))
+    for limit, g in data.groupby("inference_limit"):
+        print(f"  c={limit}: miss share {(g.stratum == 'miss').mean():.0%} of {len(g)} runs")
     for kind, g in comp.groupby("comparison", sort=False):
         print(f"{kind}: {int(g.significant.sum())} / {len(g)} significant")
     print(f"wrote {out_dir / 't1-cache-comparisons.csv'} and {out_dir / 't1-cache-summary.csv'}")

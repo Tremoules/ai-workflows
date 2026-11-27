@@ -362,11 +362,18 @@ each topology, note the leader's executor, policy, and worker count p.
   with the lowest observed median, as the report names it. Mention in the write-up that
   it is not a clear winner.
 
-For example, if T1's leader is `T1-masterWorker-fifo-p16-c4` and T2's leader is
-`T2-forkJoin-criticalPath-p8-c4`, then:
+**Chosen for `campaign-large-q4`:**
 
-- T1 uses `masterWorker`, `fifo`, p = 16.
-- T2 uses `forkJoin`, `criticalPath`, p = 8.
+| Topology | Campaign leader (lowest observed median) | Phase 7 setup | Why |
+| --- | --- | --- | --- |
+| T1 | `T1-masterWorker-fifo-p16-c4`, 12.78 s | `masterWorker`, `fifo`, p = 16 | leader's own p |
+| T2 | `T2-masterWorker-criticalPath-p7-c4`, 43.12 s | `masterWorker`, `criticalPath`, p = 16 | leader's p = 7 is below 8 |
+
+Neither leader is a clear winner. On T1 the paired CI against #2 is 0.755–1.299, and
+five other configurations are within the CI. On T2 it is 0.989–1.016 against
+`T2-masterWorker-criticalPath-p8-c4`. Say so in the write-up: phase 7 tests c = 8 on
+a representative fast configuration, not on a proven best one. Both choices use
+masterWorker, the executor the campaign does show to be fastest at c = 4.
 
 ### 2. Prepare the machine with 8 slots and the 8-bit cache
 
@@ -381,22 +388,25 @@ It should end with `OLLAMA_NUM_PARALLEL=8, ..., OLLAMA_KV_CACHE_TYPE=q8_0, OLLAM
 ### 3. Run one small campaign per topology
 
 Each campaign has a sequential baseline, the best setup at c = 4, and the same setup at
-c = 8. That's 3 configurations × 30 repetitions. Replace `<EXECUTOR>`, `<POLICY>`, and
-`<P>` with the values from step 1. `--cost-profile` is only needed when the policy is
-`criticalPath`, but it is harmless otherwise.
+c = 8. That's 3 configurations × 30 repetitions. The values below are the ones chosen in
+step 1. `--cost-profile` is only needed when the policy is `criticalPath`, but it is
+harmless otherwise. Run T1 first: it is short, and it doubles as the VRAM fit check.
+The warm-up runs at c = 8, so all 8 slots are allocated before the first measured run.
 
 ```powershell
-python scripts\run-benchmarks.py --topologies T1 --executors <EXECUTOR> --policies <POLICY> --workers <P> --inference-limits 4 8 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 8 --campaign-id capacity-t1-q8 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=8, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; capacity experiment c=4 vs c=8"
+python scripts\run-benchmarks.py --topologies T1 --executors masterWorker --policies fifo --workers 16 --inference-limits 4 8 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 8 --campaign-id capacity-t1-q8 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=8, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; capacity experiment c=4 vs c=8"
 ```
 
 ```powershell
-python scripts\run-benchmarks.py --topologies T2 --executors <EXECUTOR> --policies <POLICY> --workers <P> --inference-limits 4 8 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 8 --campaign-id capacity-t2-q8 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=8, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; capacity experiment c=4 vs c=8"
+python scripts\run-benchmarks.py --topologies T2 --executors masterWorker --policies criticalPath --workers 16 --inference-limits 4 8 --dataset data\examples\document-analysis-large --cost-profile data\costs\qwen3-4b-instruct-document-analysis-large-sequential-v1.json --declared-server-parallelism 8 --campaign-id capacity-t2-q8 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=8, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; capacity experiment c=4 vs c=8"
 ```
 
 Use the GPU log here too, with files `capacity-t1-q8-gpu.csv` and
-`capacity-t2-q8-gpu.csv`. The dry run estimates about 35 min for T1 and up to about
-2 h 15 min for T2. Those figures are pessimistic, because the c = 8 runs have no pilot
-timing yet. Add `--dry-run` to either command to see the estimate first.
+`capacity-t2-q8-gpu.csv`. With `--eta-from output\benchmarks\campaign-large-q4\runs.csv`,
+the dry run estimates about 34 min for T1 and about 1 h 53 min for T2, plus up to
+6 and 18 min of supplemental rounds. Those figures are pessimistic, because the c = 8
+runs have no timing yet and are estimated at the topology median. Add `--dry-run` to
+either command to see the estimate first.
 
 **Check that the model fits on the GPU.** This matters: if Ollama moved part of the
 model to the CPU, every number is invalid. Once the first campaign has finished its
@@ -433,6 +443,22 @@ to:
 - HTTP p95 and output tokens per workflow second from `summary.csv`, which show
   whether c = 8 raises throughput or only latency
 - the GPU log, to compare utilization and power at c = 4 and c = 8
+
+**T1 also needs the cache-stratified comparison.** The campaign's T1 runs were cache
+hits or misses about half the time each, which hides small differences in paired
+ratios. With 8 slots, the share of misses may change, and that change is part of
+what c = 8 does. Report the miss share at each limit
+(`ollama_cached_prompt_tokens_per_prompt_token`, a miss is below 0.5), then run:
+
+```powershell
+.venv\Scripts\python scripts\analyze-t1-cache.py --csv output\benchmarks\capacity-t1-q8\runs.csv
+```
+
+In `analysis\t1-cache-comparisons.csv`, the `inference_limit` row compares c = 8
+(`a`) with c = 4 (`b`). Its ratio is median(c = 8) / median(c = 4), the inverse of
+the paired one, so below 1 means c = 8 is faster. The script prints how many runs fall
+between the two modes. If that count is not near zero, the clean hit/miss split no
+longer holds with 8 slots, and the stratified result should not be used.
 
 ### 5. Return to the normal setup
 
