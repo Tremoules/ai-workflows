@@ -17,7 +17,15 @@ type Client struct {
 	model       string
 	contextSize int
 	maxTokens   int
+	think       *bool
 	http        *http.Client
+}
+
+// WithThink sets the reasoning-mode field sent with every request. Nil, the
+// default, omits the field so the model's own default applies.
+func (c *Client) WithThink(think *bool) *Client {
+	c.think = think
+	return c
 }
 
 // New validates configuration before any model calls. timeout applies to each

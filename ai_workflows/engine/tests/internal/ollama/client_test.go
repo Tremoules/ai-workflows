@@ -50,6 +50,39 @@ func TestGenerateRequest(t *testing.T) {
 	}
 }
 
+// The think field is omitted by default and sent verbatim when set.
+func TestThinkField(t *testing.T) {
+	no := false
+	for name, think := range map[string]*bool{"omitted": nil, "false": &no} {
+		t.Run(name, func(t *testing.T) {
+			var field json.RawMessage
+			present := false
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]json.RawMessage
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				field, present = body["think"]
+				_, _ = w.Write([]byte(`{"response":"answer","done":true,"done_reason":"stop"}`))
+			}))
+			defer server.Close()
+			client, err := ollama.New(server.URL, "test-model", 8192, 1024, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.WithThink(think).Generate(context.Background(), "hello", nil); err != nil {
+				t.Fatal(err)
+			}
+			if think == nil && present {
+				t.Fatalf("think sent when unset: %s", field)
+			}
+			if think != nil && (!present || string(field) != "false") {
+				t.Fatalf("think field = %s (present %t), want false", field, present)
+			}
+		})
+	}
+}
+
 // Backend errors must not be mistaken for successful summaries.
 func TestGenerateFailures(t *testing.T) {
 	cases := []struct {

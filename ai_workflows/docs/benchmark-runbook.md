@@ -22,6 +22,7 @@ For how each tool works, see:
 | 5 | Final campaign: 30 reps, both policies, limits 1 and 4 | about 43 h over several nights, resumable |
 | 6 | Analyze and report | 15 min |
 | 7 | Capacity experiment: c = 4 vs c = 8 on each topology's best setup | about 2.5 h |
+| 8 | Model comparison: does the c = 4 speedup depend on model size? | about 1.5 h, plus downloads |
 
 Fixed choices for this campaign:
 
@@ -479,6 +480,183 @@ Re-apply without the cache option, or reboot and run the next phase 1 as usual. 
 ```
 
 Then `.\scripts\bench-env.ps1 -Mode Restore -Apply`, or reboot, to get your apps back.
+
+## 8. Model comparison: does the c = 4 speedup depend on model size?
+
+Run this after phase 7. It asks whether concurrency pays off differently for smaller and
+larger models. The expectation from the literature
+([references.md](references.md#llm-inference-why-concurrency-helps-and-when-it-stops-helping)):
+decoding one stream is memory-bandwidth-bound, because every token re-reads all the
+weights. Running 4 streams shares those reads, so a larger model should gain more from
+c = 4 than a small one.
+
+### The design
+
+Three models from one architecture, so model size is the only thing that changes. The
+same architecture and tokenizer give identical prompts and token counts:
+
+| Model | Ollama tag | Weights (Q4_K_M) | Role |
+| --- | --- | --- | --- |
+| Qwen3 1.7B | `qwen3:1.7b` | 1.4 GB | smaller |
+| Qwen3 4B Instruct | `qwen3:4b-instruct` | 2.5 GB | the campaign's model, re-measured here |
+| Qwen3 8B | `qwen3:8b` | 5.2 GB | larger |
+
+For each model, one small campaign on T1 runs two configurations × 30 repetitions:
+
+- the sequential baseline
+- the campaign's T1 leader, masterWorker·FIFO·p16·c4 (lowest observed median, not a clear
+  winner; see phase 7, step 1)
+
+FIFO needs no cost profile, so nothing has to be calibrated per model. The result is
+each model's speedup at c = 4 against its own sequential baseline, plus its
+single-stream generation rate.
+
+Settings shared by all three models:
+
+- **`--think false`.** `qwen3:1.7b` and `qwen3:8b` reason before answering by default.
+  This would spend the 1024-token budget and generation time on text the engine
+  discards, and the amount would vary by request. The base model has no reasoning mode
+  (its template never opens a `<think>` block), so for it the setting changes nothing.
+  The base-model check in step 4 confirms this.
+- **Context 8192, 4 server slots, and the 8-bit KV cache (`q8_0`, with flash
+  attention).** The context cannot be reduced, because the engine budgets prompts
+  conservatively in bytes and T1's longest prompt (6,132 bytes) needs a context of at
+  least about 7,700. At 8192 × 4 slots, `qwen3:8b` needs about 10.3 GB with the 16-bit
+  cache, more than the card's 10 GB, and about 8 GB with the 8-bit cache. Every model,
+  including the base model, uses the 8-bit cache so they share one server setup.
+  Phase 7 measured its cost at about 4% per stream.
+
+### 1. Download the models
+
+These are about 1.4 GB and 5.2 GB:
+
+```powershell
+ollama pull qwen3:1.7b
+```
+
+```powershell
+ollama pull qwen3:8b
+```
+
+### 2. Prepare the machine with 4 slots and the 8-bit cache
+
+```powershell
+.\scripts\bench-env.ps1 -Apply -OllamaParallel 4 -OllamaKvCacheType q8_0
+```
+
+It should end with `OLLAMA_NUM_PARALLEL=4, ..., OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1`.
+
+### 3. Run one campaign per model
+
+Run the base model first, then the 1.7B, then the 8B. The command is the same except for
+`--model`, `--campaign-id`, and the GPU log file name (`models-<campaign>-gpu.csv` if
+you use it). The runner records each model's digest and refuses runs whose digest
+changes, so a campaign can never mix models.
+
+```powershell
+python scripts\run-benchmarks.py --model qwen3:4b-instruct --campaign-id models-qwen3-4b-instruct --think false --topologies T1 --executors masterWorker --policies fifo --workers 16 --inference-limits 4 --dataset data\examples\document-analysis-large --declared-server-parallelism 4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; model comparison"
+```
+
+```powershell
+python scripts\run-benchmarks.py --model qwen3:1.7b --campaign-id models-qwen3-1.7b --think false --topologies T1 --executors masterWorker --policies fifo --workers 16 --inference-limits 4 --dataset data\examples\document-analysis-large --declared-server-parallelism 4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; model comparison"
+```
+
+```powershell
+python scripts\run-benchmarks.py --model qwen3:8b --campaign-id models-qwen3-8b --think false --topologies T1 --executors masterWorker --policies fifo --workers 16 --inference-limits 4 --dataset data\examples\document-analysis-large --declared-server-parallelism 4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; model comparison"
+```
+
+Expected durations: about 22 min for the base model (from the campaign's timings), about
+15 min for the 1.7B, and 40–50 min for the 8B, which generates at roughly half the speed.
+`--dry-run --eta-from output\benchmarks\campaign-large-q4\runs.csv` gives about 21 min
+for every model, because it reuses the base model's timings; only the base estimate is
+reliable.
+
+**Check each new model right after its warm-up**, in another window:
+
+```powershell
+ollama ps
+```
+
+```powershell
+Select-String -Path output\bench-env\ollama-serve.log -Pattern "offloaded .* layers to GPU","n_seq_max","llama_kv_cache: size" | Select-Object -Last 3
+```
+
+`ollama ps` must show `100% GPU`. The log must show all layers offloaded,
+`n_seq_max = 4`, and `K (q8_0)`. If the model is partly on the CPU, stop: its numbers
+are invalid.
+
+Also look at the first completed run of `qwen3:1.7b` and `qwen3:8b`. Its
+`ollama_backend_output_tokens` in `runs.csv` should be about 3,800, like the base
+model's. A much larger count means the model is still reasoning. Stop and report it.
+
+### 4. Analyze and compare
+
+For each campaign:
+
+```powershell
+.venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\models-qwen3-4b-instruct\runs.csv
+```
+
+```powershell
+.venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\models-qwen3-1.7b\runs.csv
+```
+
+```powershell
+.venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\models-qwen3-8b\runs.csv
+```
+
+The answer is each model's `speedup` row in `analysis\comparisons.csv`, the c = 4
+leader against that model's sequential baseline. Report it next to:
+
+- the single-stream generation rate (`ollama_backend_output_tokens /
+  ollama_backend_output_duration_ns` of the sequential runs), which should scale
+  roughly inversely with weight size
+- output tokens per workflow second at c = 4, and the GPU log
+- classification accuracy and output tokens per run. A smaller model may misclassify
+  or write different summaries, which changes its work. Its speedup is still valid,
+  because each model is compared only with its own baseline.
+- the T1 cache-hit share per model (`scripts\analyze-t1-cache.py`), because cache
+  reuse changes T1's timing
+
+**Base-model check.** Compare `models-qwen3-4b-instruct` with the campaign's
+`T1-sequential-fifo-p1-c1` and `T1-masterWorker-fifo-p16-c4`:
+
+- **Output tokens per run must match (about 3,780).** This is the direct test that
+  `--think false` changed nothing for the base model: any reasoning would add tokens.
+- **Makespan should match up to the 8-bit cache's cost**, about 4% per stream (phase 7),
+  once T1 runs are compared within the same cache stratum. A larger gap needs
+  explaining before the model comparison is reported.
+
+### Wording for the report
+
+Use this paragraph, or one close to it, where the report describes the model comparison:
+
+> All generation settings were held fixed across the campaign: context, maximum
+> output tokens, temperature, the JSON schema and the system prompt. The model used
+> (`qwen3:4b-instruct`, the instruct-only Qwen3 release) has no reasoning mode, so
+> reasoning did not need to be controlled. The model comparison introduces models that
+> reason by default. To keep the task identical (read the prompt, write the JSON
+> answer), reasoning was explicitly disabled for every model in that experiment,
+> including the base model.
+
+Add the server setting and the base-model check alongside it:
+
+> The model comparison runs all three models on the same server setup: 4 slots, context
+> 8192, and an 8-bit KV cache. The cache setting is needed for the 8B model to fit in
+> 10 GB of VRAM. The base model is re-measured under this setup. Its output token
+> counts match the campaign's, so disabling reasoning had no measurable effect, and the
+> campaign results stand unchanged next to the model comparison.
+
+Only use the second paragraph's last sentence if the base-model check passes.
+
+### 5. Return to the normal setup
+
+As in phase 7, step 5. Any `bench-env -Apply` without `-OllamaKvCacheType` clears the
+8-bit cache settings:
+
+```powershell
+.\scripts\bench-env.ps1 -Apply -OllamaParallel 4
+```
 
 ## Troubleshooting
 

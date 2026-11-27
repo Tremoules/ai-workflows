@@ -161,6 +161,8 @@ def parse_args(argv=None):
     run.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     run.add_argument("--context", type=positive, default=8192)
     run.add_argument("--max-tokens", type=positive, default=1024)
+    run.add_argument("--think", choices=("true", "false"),
+                     help="reasoning mode sent with every request; omitted (model default) when not given")
     run.add_argument("--timeout", type=duration, default="5m", help="per model request, passed to Go")
     run.add_argument("--run-timeout", type=duration,
                      help="kill a Go invocation after this long (default max(30m, 6 x --timeout))")
@@ -242,6 +244,7 @@ def settings_from_args(args):
         "dataset": str(args.dataset.resolve()),
         "model": args.model, "ollama_url": args.ollama_url.rstrip("/"),
         "context": args.context, "max_tokens": args.max_tokens,
+        "think": None if args.think is None else args.think == "true",
         "timeout": args.timeout, "timeout_s": timeout_s,
         "run_timeout": run_timeout, "run_timeout_s": go_duration_seconds(run_timeout),
         "declared_server_parallelism": int(parallelism) if parallelism not in (None, "unknown") else parallelism,
@@ -371,6 +374,8 @@ def build_command(binary, settings, config, directory):
         "-context", str(settings["context"]), "-max-tokens", str(settings["max_tokens"]),
         "-timeout", settings["timeout"],
     ]
+    if settings.get("think") is not None:
+        command += ["-think", "true" if settings["think"] else "false"]
     if config["policy"] == "criticalPath":
         command += ["-cost-profile", settings["cost_profile"]]
     for flag, key in (("-chunk-bytes", "chunk_bytes"), ("-classification-bytes", "classification_bytes"),
@@ -488,6 +493,9 @@ def evaluate_attempt(campaign, config, directory, returncode):
     for key in ("model", "context", "max_tokens"):
         if inference.get(key) != settings[key]:
             verdict["issues"].append(f"generation mismatch: {key}")
+    # Campaigns created before the think setting existed never sent it.
+    if inference.get("think") != settings.get("think"):
+        verdict["issues"].append("generation mismatch: think")
     try:
         if go_duration_seconds(inference.get("timeout")) != settings["timeout_s"]:
             verdict["issues"].append("generation mismatch: timeout")
@@ -523,7 +531,7 @@ def view_columns():
 HEAD_COLUMNS = [
     "campaign_id", "purpose", "session_id", "run_index", "round", "slot_id", "attempt", "config_id", "role",
     "supplemental", "topology", "executor", "policy", "workers", "inference_limit",
-    "declared_server_parallelism", "gomaxprocs", "status", "returncode", "workflow_outcome",
+    "declared_server_parallelism", "gomaxprocs", "model", "think", "status", "returncode", "workflow_outcome",
     "persistence_outcome", "usable", "issues", "warnings", "started_at", "finished_at", "child_wall_ns",
     "harness_cpu_ns", "resident_before_workflow", "resident_size_vram_bytes", "model_digest",
     "backend_version", "binary_sha256", "corpus_sha256",
@@ -561,7 +569,8 @@ def attempt_row(campaign_dir, campaign, attempt, answer_key):
         "executor": config["executor"], "policy": config["policy"], "workers": config["workers"],
         "inference_limit": config["inference_limit"],
         "declared_server_parallelism": campaign["settings"]["declared_server_parallelism"],
-        "gomaxprocs": campaign["settings"]["gomaxprocs"], "status": attempt["status"],
+        "gomaxprocs": campaign["settings"]["gomaxprocs"], "model": campaign["settings"]["model"],
+        "think": campaign["settings"].get("think"), "status": attempt["status"],
         "returncode": attempt["returncode"], "usable": attempt["usable"],
         "issues": "; ".join(attempt["issues"]), "warnings": "; ".join(attempt.get("warnings", [])),
         "started_at": attempt["started_at"], "finished_at": attempt["finished_at"],

@@ -27,6 +27,7 @@ func run() error {
 	contextSize := flag.Int("context", 8192, "Context window in tokens, including source text and output")
 	maxTokens := flag.Int("max-tokens", 1024, "Maximum generated tokens per model call")
 	timeout := flag.Duration("timeout", 5*time.Minute, "Timeout per model request, for example 5m")
+	thinkMode := flag.String("think", "", "Reasoning mode sent to Ollama: true or false; empty omits the field (model default)")
 
 	lexicalDefaults := lexical.DefaultConfig()
 	workflowDefaults := analysis.DefaultWorkflowConfig()
@@ -53,6 +54,10 @@ func run() error {
 	setupStart := time.Now()
 	if flag.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", flag.Args())
+	}
+	think, err := parseThink(*thinkMode)
+	if err != nil {
+		return err
 	}
 	if *maxTokens >= *contextSize {
 		return fmt.Errorf("-max-tokens must be smaller than -context to leave room for input")
@@ -93,6 +98,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	client.WithThink(think)
 	dataset, err := analysis.Load(*datasetPath)
 	if err != nil {
 		return err
@@ -106,6 +112,7 @@ func run() error {
 		Context:   *contextSize,
 		MaxTokens: *maxTokens,
 		Timeout:   timeout.String(),
+		Think:     think,
 	}
 	config, err := runrecord.Resolve(workflowConfig, lexicalConfig, inference, *datasetPath, *outputPath, os.Args[1:], *measure)
 	if err != nil {
@@ -150,7 +157,7 @@ func run() error {
 	fmt.Printf("Mixed %s workflow, executor %s: %d documents, %d topics, model %s\n", workflowConfig.Topology, workflowConfig.Executor, len(dataset.Documents), len(dataset.Topics), *modelName)
 	fmt.Printf("Execution: workers=%d inference-limit=%d\n", config.Workflow.Workers, config.Workflow.InferenceLimit)
 	fmt.Printf("Policy: %s; cost profile: %s\n", config.Workflow.Policy, config.Workflow.CostProfile.Name)
-	fmt.Printf("Inference: context=%d max-tokens=%d timeout=%s temperature=0 residency=uncontrolled\n", config.Inference.Context, config.Inference.MaxTokens, config.Inference.Timeout)
+	fmt.Printf("Inference: context=%d max-tokens=%d timeout=%s think=%s temperature=0 residency=uncontrolled\n", config.Inference.Context, config.Inference.MaxTokens, config.Inference.Timeout, describeThink(config.Inference.Think))
 	fmt.Printf("T2 parameters (applicable=%t): chunk-bytes=%d classification-bytes=%d group-size=%d\n", config.T2ParametersApplicable, config.Workflow.ChunkBytes, config.Workflow.ClassificationBytes, config.Workflow.GroupSize)
 	fmt.Printf("CPU: top-terms=%d overlap=%.3f duplicate=%.3f pair-batch=%d max-pairs=%d\n", config.Lexical.TopTerms, config.Lexical.OverlapThreshold, config.Lexical.DuplicateThreshold, config.Lexical.PairBatchSize, config.Lexical.MaxReportedPairs)
 	fmt.Printf("Run directory: %s\n", writer.Directory)
@@ -166,4 +173,27 @@ func run() error {
 		fmt.Printf("Saved run.json, results.json, report.md in %s\n", writer.Directory)
 	}
 	return finalError
+}
+
+// parseThink maps the -think flag to the request field: "" omits it.
+func parseThink(value string) (*bool, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "":
+		return nil, nil
+	case "true":
+		think := true
+		return &think, nil
+	case "false":
+		think := false
+		return &think, nil
+	}
+	return nil, fmt.Errorf("-think must be true, false, or empty, got %q", value)
+}
+
+// describeThink prints the recorded mode for the console summary.
+func describeThink(think *bool) string {
+	if think == nil {
+		return "model-default"
+	}
+	return fmt.Sprintf("%t", *think)
 }

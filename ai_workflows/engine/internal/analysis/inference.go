@@ -22,6 +22,9 @@ type InferenceSettings struct {
 	Context   int    `json:"context"`
 	MaxTokens int    `json:"max_tokens"`
 	Timeout   string `json:"timeout"`
+	// Think is the reasoning-mode request field sent to Ollama. Nil means the
+	// field is not sent and the model's own default applies.
+	Think *bool `json:"think"`
 }
 
 // PromptVersion identifies domain instructions and classification schema rules.

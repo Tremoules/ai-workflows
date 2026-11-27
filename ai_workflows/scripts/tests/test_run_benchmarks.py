@@ -139,6 +139,28 @@ class EvaluationTests(unittest.TestCase):
         for fragment in ("binary hash", "GOMAXPROCS", "config mismatch: workers", "control mismatch: prompt_version"):
             self.assertIn(fragment, text)
 
+    def test_think_is_sent_and_checked(self):
+        config = runner.make_config("T1", "sequential", "fifo", 1, 1, "baseline")
+        unset = settings()
+        self.assertIsNone(unset["think"])
+        self.assertNotIn("-think", runner.build_command("bin", unset, config, "out"))
+        disabled = settings("--think", "false")
+        self.assertFalse(disabled["think"])
+        command = runner.build_command("bin", disabled, config, "out")
+        self.assertEqual(command[command.index("-think") + 1], "false")
+
+        campaign, config, record = campaign_fixture()
+        campaign["settings"]["think"] = False
+        with tempfile.TemporaryDirectory() as directory:
+            write_run(directory, record)  # the run did not record think
+            verdict = runner.evaluate_attempt(campaign, config, Path(directory), 0)
+        self.assertIn("generation mismatch: think", verdict["issues"])
+        record["config"]["inference"]["think"] = False
+        with tempfile.TemporaryDirectory() as directory:
+            write_run(directory, record)
+            verdict = runner.evaluate_attempt(campaign, config, Path(directory), 0)
+        self.assertEqual(verdict["issues"], [])
+
     def test_failed_and_missing_runs(self):
         campaign, config, record = campaign_fixture()
         record["outcome"]["workflow"] = "failed"

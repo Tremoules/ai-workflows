@@ -43,12 +43,13 @@ func (c *Client) Generate(ctx context.Context, prompt string, schema json.RawMes
 		Prompt  string          `json:"prompt"`
 		Stream  bool            `json:"stream"`
 		Format  json.RawMessage `json:"format,omitempty"`
+		Think   *bool           `json:"think,omitempty"`
 		Options struct {
 			Temperature float64 `json:"temperature"`
 			NumCtx      int     `json:"num_ctx"`
 			NumPredict  int     `json:"num_predict"`
 		} `json:"options"`
-	}{Model: c.model, Prompt: prompt, Format: schema,
+	}{Model: c.model, Prompt: prompt, Format: schema, Think: c.think,
 		System: systemPrompt}
 	payload.Options.NumCtx = c.contextSize
 	payload.Options.NumPredict = c.maxTokens

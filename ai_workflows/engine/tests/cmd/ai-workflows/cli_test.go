@@ -48,7 +48,7 @@ func TestCLIRecords(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
-	for _, mode := range []string{"default", "metrics-false", "T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "fork-critical-T1", "fork-critical-T2", "map-T1", "map-T2", "map-critical-T1", "map-critical-T2", "pool-critical-T1", "pool-critical-T2", "http-failure", "invalid-classification", "local-budget"} {
+	for _, mode := range []string{"default", "metrics-false", "T1", "T2", "pool-T1", "pool-T2", "fork-T1", "fork-T2", "fork-critical-T1", "fork-critical-T2", "map-T1", "map-T2", "map-critical-T1", "map-critical-T2", "pool-critical-T1", "pool-critical-T2", "pool-think-T1", "http-failure", "invalid-classification", "local-budget"} {
 		t.Run(mode, func(t *testing.T) {
 			input := t.TempDir()
 			output := t.TempDir()
@@ -61,6 +61,7 @@ func TestCLIRecords(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(input, "documents", "a.txt"), []byte(strings.Repeat("Solar panels supply electricity. ", 12)), 0644); err != nil {
 				t.Fatal(err)
 			}
+			var thinkFields []string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "GET" {
 					switch r.URL.Path {
@@ -82,12 +83,14 @@ func TestCLIRecords(t *testing.T) {
 				}
 				var request struct {
 					Format json.RawMessage `json:"format"`
+					Think  json.RawMessage `json:"think"`
 				}
 				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 					t.Error(err)
 					w.WriteHeader(400)
 					return
 				}
+				thinkFields = append(thinkFields, string(request.Think))
 				answer := "Complete summary."
 				if len(request.Format) > 0 {
 					answer = `{"document_id":"a","topic_id":"x"}`
@@ -114,6 +117,9 @@ func TestCLIRecords(t *testing.T) {
 			}
 			if strings.HasPrefix(mode, "map-") {
 				args = append(args, "-executor", "mapReducer", "-workers", "4", "-inference-limit", "2")
+			}
+			if strings.Contains(mode, "think") {
+				args = append(args, "-think", "false")
 			}
 			if mode == "local-budget" {
 				args = append(args, "-context", "1024", "-max-tokens", "128")
@@ -174,6 +180,21 @@ func TestCLIRecords(t *testing.T) {
 			}
 			if record.Metrics.ArtifactSaveNS != nil && !success {
 				t.Fatal("failed CLI saved domain artifacts")
+			}
+			// -think is sent exactly as given and omitted when unset.
+			wantThink := ""
+			if strings.Contains(mode, "think") {
+				wantThink = "false"
+				if record.Config.Inference.Think == nil || *record.Config.Inference.Think {
+					t.Fatal("-think false was not recorded")
+				}
+			} else if record.Config.Inference.Think != nil {
+				t.Fatal("unset -think was recorded as a value")
+			}
+			for _, field := range thinkFields {
+				if field != wantThink {
+					t.Fatalf("request think field = %q, want %q", field, wantThink)
+				}
 			}
 			if strings.HasPrefix(mode, "pool-") {
 				if record.Config.Workers != 4 || record.Config.InferenceLimit == nil || *record.Config.InferenceLimit != 2 || record.Config.SchedulerPolicy == nil {

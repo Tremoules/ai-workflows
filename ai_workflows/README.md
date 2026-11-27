@@ -115,7 +115,7 @@ See the [run-record specification](docs/run-records.md) for the schema and the
 The [benchmark runbook](docs/benchmark-runbook.md) gives the full step-by-step
 procedure for the measured campaign: machine preparation, pilots, cost-profile
 calibration, the campaign itself, and analysis. Results are in
-[pilot findings](docs/pilot-findings.md) and [campaign results](docs/campaign-results.md).
+[pilot findings](docs/pilot-findings.md) and [campaign results](docs/campaign-results.md). Related papers are in [references](docs/references.md).
 
 Every successful run creates a new `../output/runs/run-*/` directory:
 
@@ -165,6 +165,7 @@ prints configuration and a compact elapsed/task/request summary.
 | `-model` | `qwen3:4b-instruct` | Downloaded model tag |
 | `-context` | `8192` | Requested context window |
 | `-max-tokens` | `1024` | Output cap per model call |
+| `-think` | unset | Reasoning mode sent to Ollama, `true` or `false`; unset omits the field and the model default applies |
 | `-timeout` | `5m` | Timeout per HTTP request |
 | `-top-terms` | `10` | Maximum important terms per topic |
 | `-overlap-threshold` | `0.3` | Minimum cosine score for an overlap finding |
