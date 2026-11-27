@@ -309,6 +309,76 @@ With a CPU-heavy workload, these internal differences would become makespan
 differences. That is the purpose of the strategy's synthetic CPU track, and it is the
 natural follow-up question.
 
+## 5. Capacity experiment: 8 server slots at c = 8
+
+Phase 7 of the runbook asks whether more inference concurrency helps beyond the
+campaign's 4 server slots at c = 4. It compares two **matched setups**, each running
+as many client requests as the server has slots, on the same configuration:
+
+| | Campaign setup | Capacity setup |
+| --- | --- | --- |
+| Server | `OLLAMA_NUM_PARALLEL=4`, 16-bit KV cache | `OLLAMA_NUM_PARALLEL=8`, 8-bit KV cache (`q8_0`, flash attention on) |
+| Client limit | c = 4 | c = 8 |
+| Data | `campaign-large-q4` | `capacity-t1-q8`, `capacity-t2-q8` (27 Nov 2026), 30 rounds each, 90 / 90 runs usable |
+
+The configurations are each topology's campaign leader, with p = 16 where the leader
+had fewer than 8 workers: T1 masterWorker·FIFO·p16 and T2 masterWorker·criticalPath·p16.
+Neither leader is a clear winner in the campaign (section 1, Ranking). They are fast,
+representative configurations, not proven best ones. On the 8-slot server the model
+stayed fully on the GPU (37 / 37 layers, 8 sequences, 4.9 GB KV cache, 8.4 GB VRAM
+peak, max 67 °C).
+
+### Result: c = 8 helps T2 and hurts T1
+
+| | 4 slots, c = 4 | 8 slots, c = 8 | Ratio, 95% CI | Effect |
+| --- | --- | --- | --- | --- |
+| T1 median makespan | 12.36 s (cache-hit runs) | 16.96 s | 0.73 [0.70, 0.77] | **c = 8 is 1.37× slower** |
+| T2 median makespan | 43.72 s | 36.26 s | 1.21 [1.16, 1.22] | **c = 8 is 1.21× faster** |
+| T1 output tokens / workflow s | 294 | 222 | | |
+| T2 output tokens / workflow s | 310 | 376 | | |
+| T1 HTTP p50 / p95 per request | 1.3 s / 2.2 s | 2.2 s / 6.5 s | | |
+| T2 HTTP p50 / p95 per request | 1.3 s / 1.9 s | 2.1 s / 3.5 s | | |
+| T1 / T2 GPU utilization | 76% / 82% | 64% / 72% | | |
+| Speedup vs that setup's sequential baseline, T1 / T2 | 2.04× / 2.05× | 1.53× / 2.45× | | |
+
+Ratios are median(4 slots, c = 4) / median(8 slots, c = 8); above 1 means c = 8 is
+faster. The two setups come from different campaigns, so runs are not paired: the CI
+resamples runs inside each setup. The T1 campaign side uses only its 17 cache-hit
+runs, because every capacity T1 run was a cache hit (see below); against all 30 runs
+the ratio is 0.75 [0.72, 1.01], with the CI widened by the cache coin flip.
+
+**T2 gains** because its 135 model requests keep 8 streams busy for most of the run,
+so total generation rises by about a fifth, at the cost of slower individual requests.
+**T1 loses**: with only 45 requests, much of a run has fewer than 8 in flight. Each
+request is slower than at 4 slots, and the GPU is less busy, so total output drops by
+a quarter. More slots only pay off when the workload can fill them.
+
+### What else differs between the setups
+
+This is not a single controlled change. Besides the slot count and the limit:
+
+- **KV cache precision:** 8 slots only fit in 10 GB with the 8-bit cache, which needs
+  flash attention. It costs about 4% per stream: a single sequential stream runs at
+  164–166 tok/s against 170–172 tok/s.
+- **Prompt-cache reuse rises sharply with 8 slots.** T1's cached share of prompt tokens
+  is about 0.96 in every run (no misses, against about 50% misses with 4 slots), and
+  T2's rises from about 0.22 to about 0.82. Part of T2's gain may come from this.
+- **Different day.** Drift is small: T2's sequential baseline is 88.8 s against
+  89.8 s in the campaign. T1's sequential baseline differs more, 25.9 s against 28.9 s,
+  but that is the cache effect, because the campaign's baseline missed the cache in 16 of its 30 runs.
+
+### Why c = 4 on the 8-slot server is not used
+
+The capacity campaigns also ran c = 4 on the 8-slot server, planned as a same-server
+control. It fell into the same slow mode as c = 2 on 4 slots in the pilot
+([pilot-findings.md](pilot-findings.md), finding 1). It was slower than sequential
+(T1 35.4 s, T2 91.1 s) with a very wide spread (T1 19–44 s, T2 47–134 s). Each stream
+generated at only 28–39 tok/s, and GPU utilization and power dropped while clocks
+rose, so the GPU was idle, not throttled. On this backend, **filling only part of
+the server's slots with more than one request is slower than either filling them all
+or using one stream**. Comparing c = 8 with that degraded c = 4 (a paired 2.1× on T1
+and 2.5× on T2) would measure the backend fault, not the limit.
+
 ## Summary for the report
 
 1. On this backend (one RTX 3080, Ollama 0.40.16, 4 server slots), **client inference
@@ -327,6 +397,10 @@ natural follow-up question.
    - T1 prompt-cache misses (about 50%, +35% makespan)
    - c = 2 bimodality (pilot)
    - the 0.40.18 instability
+5. **More slots help only when the workload fills them.** Moving from 4 slots at
+   c = 4 to 8 slots at c = 8 makes T2 1.21× faster and T1 1.37× slower. A server with
+   more slots than requests in flight (c = 2 on 4 slots, c = 4 on 8 slots) falls into a
+   slow mode, so the server's slot count should match the client limit.
 
 ## Reproducing
 
@@ -362,6 +436,13 @@ The T1 cache-stratified comparisons (section 3.1) come from:
 It writes `analysis/t1-cache-comparisons.csv` (per-stratum ratios, combined ratio, and
 CI for every comparison) and `analysis/t1-cache-summary.csv` (run counts and medians per
 configuration and stratum).
+
+The capacity experiment (section 5) uses `output/benchmarks/capacity-t1-q8/` and
+`capacity-t2-q8/` with their `-gpu.csv` logs. Their `analysis/` folders come from the
+same two commands with those `runs.csv` paths. The cross-setup ratios compare the
+campaign's `T1-masterWorker-fifo-p16-c4` (cache-hit runs) and
+`T2-masterWorker-criticalPath-p16-c4` with the capacity `-c8` configurations, by
+resampling runs inside each setup.
 
 GPU figures join `campaign-large-q4-gpu.csv` to each run's `started_at`/`finished_at`
 interval.

@@ -346,10 +346,15 @@ default 16-bit KV cache need about 11.8 GB of VRAM, more than the card's 10 GB:
 This experiment therefore uses an **8-bit KV cache** (`q8_0`, which requires flash
 attention). That brings 8 slots to about 7.3 GB.
 
-Because the server setup differs from the campaign's, **both limits are re-measured
-on this server, in the same randomized rounds.** Compare c = 8 with c = 4 from this
-experiment only, never with the campaign's c = 4 numbers. Otherwise the server change
-and the limit change cannot be separated.
+Because the server setup differs from the campaign's, both limits are re-measured on
+this server, in the same randomized rounds, as a same-server control.
+
+> **Outcome (27 Nov 2026):** the same-server control did not work. On 8 slots, c = 4
+> fell into the backend slow mode that c = 2 showed on 4 slots, and ran slower than
+> sequential. The write-up therefore compares the **matched setups**, 4 slots at
+> c = 4 (the campaign) against 8 slots at c = 8 (this experiment), and lists the
+> other differences between them. See
+> [campaign-results.md, section 5](campaign-results.md#5-capacity-experiment-8-server-slots-at-c--8).
 
 ### 1. Pick each topology's best setup
 
@@ -435,9 +440,12 @@ Select-String -Path output\bench-env\ollama-serve.log -Pattern "offloaded .* lay
 ```
 
 In each `analysis\comparisons.csv`, the row with `comparison = inference_limit`,
-labelled `c4 vs c8`, is the answer. Its ratio is median(c = 4) / median(c = 8), so a
-value above 1 means c = 8 is faster, with a 95% CI over paired rounds. Report it next
-to:
+labelled `c4 vs c8`, compares the two limits on this server. Its ratio is
+median(c = 4) / median(c = 8), so a value above 1 means c = 8 is faster, with a 95% CI
+over paired rounds. First check that c = 4 behaved normally here: it should be faster
+than sequential, with a spread like the campaign's. If it is not (as happened on
+27 Nov 2026), use the matched-setup comparison against the campaign instead, as
+described in the outcome note above. Report the result next to:
 
 - the speedup against sequential at both limits (`comparison = speedup`)
 - HTTP p95 and output tokens per workflow second from `summary.csv`, which show

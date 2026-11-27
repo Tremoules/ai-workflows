@@ -125,6 +125,11 @@ def summary(data: pd.DataFrame) -> pd.DataFrame:
     out = g.agg(n="size", median="median").unstack("stratum")
     out.columns = [f"{m}_{s}" for m, s in out.columns]
     out = out.reset_index()
+    for s in STRATA:
+        for m in ("n", "median"):
+            if f"{m}_{s}" not in out:
+                out[f"{m}_{s}"] = 0 if m == "n" else np.nan
+    out[["n_hit", "n_miss"]] = out[["n_hit", "n_miss"]].fillna(0).astype(int)
     out["miss_share"] = out.n_miss / (out.n_hit + out.n_miss)
     return out
 
@@ -150,6 +155,8 @@ def main() -> None:
           + ("" if between == 0 else "  <- the hit/miss split is not clean; check before using these results"))
     for limit, g in data.groupby("inference_limit"):
         print(f"  c={limit}: miss share {(g.stratum == 'miss').mean():.0%} of {len(g)} runs")
+    if data.stratum.nunique() < 2:
+        print("only one cache stratum is present: stratification adds nothing here; use the paired comparisons")
     for kind, g in comp.groupby("comparison", sort=False):
         print(f"{kind}: {int(g.significant.sum())} / {len(g)} significant")
     print(f"wrote {out_dir / 't1-cache-comparisons.csv'} and {out_dir / 't1-cache-summary.csv'}")
