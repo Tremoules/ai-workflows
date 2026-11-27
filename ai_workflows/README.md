@@ -114,7 +114,8 @@ See the [run-record specification](docs/run-records.md) for the schema and the
 [measurement strategy](docs/measurement-strategy.md) for comparing executors.
 The [benchmark runbook](docs/benchmark-runbook.md) gives the full step-by-step
 procedure for the measured campaign: machine preparation, pilots, cost-profile
-calibration, the campaign itself, and analysis.
+calibration, the campaign itself, and analysis. Results are in
+[pilot findings](docs/pilot-findings.md) and [campaign results](docs/campaign-results.md).
 
 Every successful run creates a new `../output/runs/run-*/` directory:
 

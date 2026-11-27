@@ -303,6 +303,9 @@ The resume refuses to continue if the dataset, profile, binary, or model changed
 
 ## 6. Analyze and report
 
+The interpreted results of the completed campaign are in
+[campaign-results.md](campaign-results.md).
+
 ```powershell
 .venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\campaign-large-q4\runs.csv
 ```

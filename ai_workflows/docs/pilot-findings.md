@@ -3,7 +3,8 @@
 This document records what the calibration pilots showed and why the final campaign
 measures client inference limits **c = 1 and c = 4 only**. It is written to be quoted
 in the final report. Every number comes from the pilot data listed under
-[Reproducing these numbers](#reproducing-these-numbers).
+[Reproducing these numbers](#reproducing-these-numbers). The final campaign's
+results are in [campaign-results.md](campaign-results.md).
 
 ## Setup
 
