@@ -1,0 +1,1195 @@
+{
+  "schema_version": 1,
+  "campaign_id": "campaign-large-q4",
+  "purpose": "campaign",
+  "for_final_verdict": true,
+  "created_at": "2026-11-25T12:00:21.492392Z",
+  "settings": {
+    "dataset": "C:\\Faculdade\\1o-semestre\\ppc\\project\\ai_workflows\\data\\examples\\document-analysis-large",
+    "model": "qwen3:4b-instruct",
+    "ollama_url": "http://127.0.0.1:11434",
+    "context": 8192,
+    "max_tokens": 1024,
+    "timeout": "5m",
+    "timeout_s": 300.0,
+    "run_timeout": "1800s",
+    "run_timeout_s": 1800.0,
+    "declared_server_parallelism": 4,
+    "server_observation": "bench-env applied, OLLAMA_NUM_PARALLEL=4, MAX_LOADED_MODELS=1, AC power; c=2 excluded per docs/pilot-findings.md",
+    "cost_profile": "C:\\Faculdade\\1o-semestre\\ppc\\project\\ai_workflows\\data\\costs\\qwen3-4b-instruct-document-analysis-large-sequential-v1.json",
+    "chunk_bytes": null,
+    "classification_bytes": null,
+    "group_size": null,
+    "gomaxprocs": 8,
+    "topologies": [
+      "T1",
+      "T2"
+    ],
+    "executors": [
+      "masterWorker",
+      "forkJoin",
+      "mapReducer"
+    ],
+    "policies": [
+      "fifo",
+      "criticalPath"
+    ],
+    "workers": [
+      4,
+      7,
+      8,
+      16
+    ],
+    "inference_limits": [
+      1,
+      4
+    ],
+    "include_saturation_controls": false,
+    "repetitions": 30,
+    "supplemental_cap": 5,
+    "seed": 42,
+    "warmup": "both",
+    "expect_residency": "resident",
+    "backend_wait_s": 600
+  },
+  "matrix": {
+    "configs": [
+      {
+        "config_id": "T1-sequential-fifo-p1-c1",
+        "topology": "T1",
+        "executor": "sequential",
+        "policy": "fifo",
+        "workers": 1,
+        "inference_limit": 1,
+        "role": "baseline"
+      },
+      {
+        "config_id": "T1-masterWorker-fifo-p4-c1",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-fifo-p4-c4",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-fifo-p7-c1",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-fifo-p7-c4",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-fifo-p8-c1",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-fifo-p8-c4",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-fifo-p16-c1",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-fifo-p16-c4",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-criticalPath-p4-c1",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-criticalPath-p4-c4",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-criticalPath-p7-c1",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-criticalPath-p7-c4",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-criticalPath-p8-c1",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-criticalPath-p8-c4",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-criticalPath-p16-c1",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-masterWorker-criticalPath-p16-c4",
+        "topology": "T1",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-fifo-p4-c1",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-fifo-p4-c4",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-fifo-p7-c1",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-fifo-p7-c4",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-fifo-p8-c1",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-fifo-p8-c4",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-fifo-p16-c1",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-fifo-p16-c4",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-criticalPath-p4-c1",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-criticalPath-p4-c4",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-criticalPath-p7-c1",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-criticalPath-p7-c4",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-criticalPath-p8-c1",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-criticalPath-p8-c4",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-criticalPath-p16-c1",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-forkJoin-criticalPath-p16-c4",
+        "topology": "T1",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-fifo-p4-c1",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-fifo-p4-c4",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-fifo-p7-c1",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-fifo-p7-c4",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-fifo-p8-c1",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-fifo-p8-c4",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-fifo-p16-c1",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-fifo-p16-c4",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-criticalPath-p4-c1",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-criticalPath-p4-c4",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-criticalPath-p7-c1",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-criticalPath-p7-c4",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-criticalPath-p8-c1",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-criticalPath-p8-c4",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-criticalPath-p16-c1",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T1-mapReducer-criticalPath-p16-c4",
+        "topology": "T1",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-sequential-fifo-p1-c1",
+        "topology": "T2",
+        "executor": "sequential",
+        "policy": "fifo",
+        "workers": 1,
+        "inference_limit": 1,
+        "role": "baseline"
+      },
+      {
+        "config_id": "T2-masterWorker-fifo-p4-c1",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-fifo-p4-c4",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-fifo-p7-c1",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-fifo-p7-c4",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-fifo-p8-c1",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-fifo-p8-c4",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-fifo-p16-c1",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-fifo-p16-c4",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-criticalPath-p4-c1",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-criticalPath-p4-c4",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-criticalPath-p7-c1",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-criticalPath-p7-c4",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-criticalPath-p8-c1",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-criticalPath-p8-c4",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-criticalPath-p16-c1",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-masterWorker-criticalPath-p16-c4",
+        "topology": "T2",
+        "executor": "masterWorker",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-fifo-p4-c1",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-fifo-p4-c4",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-fifo-p7-c1",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-fifo-p7-c4",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-fifo-p8-c1",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-fifo-p8-c4",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-fifo-p16-c1",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-fifo-p16-c4",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-criticalPath-p4-c1",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-criticalPath-p4-c4",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-criticalPath-p7-c1",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-criticalPath-p7-c4",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-criticalPath-p8-c1",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-criticalPath-p8-c4",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-criticalPath-p16-c1",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-forkJoin-criticalPath-p16-c4",
+        "topology": "T2",
+        "executor": "forkJoin",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-fifo-p4-c1",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-fifo-p4-c4",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-fifo-p7-c1",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-fifo-p7-c4",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-fifo-p8-c1",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-fifo-p8-c4",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-fifo-p16-c1",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-fifo-p16-c4",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "fifo",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-criticalPath-p4-c1",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-criticalPath-p4-c4",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 4,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-criticalPath-p7-c1",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-criticalPath-p7-c4",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 7,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-criticalPath-p8-c1",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-criticalPath-p8-c4",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 8,
+        "inference_limit": 4,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-criticalPath-p16-c1",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 1,
+        "role": "concurrent"
+      },
+      {
+        "config_id": "T2-mapReducer-criticalPath-p16-c4",
+        "topology": "T2",
+        "executor": "mapReducer",
+        "policy": "criticalPath",
+        "workers": 16,
+        "inference_limit": 4,
+        "role": "concurrent"
+      }
+    ],
+    "excluded": [],
+    "exclusion_rule": "workers >= client inference limit unless --include-saturation-controls",
+    "sequential_baseline": "one per topology: fifo, 1 worker, client limit 1"
+  },
+  "protocol": {
+    "repetitions": 30,
+    "supplemental_cap_rounds": 5,
+    "order": "each round runs every configuration once in a seeded shuffle",
+    "warmup": "both",
+    "expect_residency": "resident",
+    "usable_run": "exit 0, workflow success, persistence complete, one v2 manifest with positive makespan, planned config and campaign controls matched, expected residency",
+    "quality": "assignment accuracy recorded separately; summary quality not evaluated"
+  },
+  "ranking": {
+    "rule": "Lowest median workflow_makespan_ns among configurations with at least the target number of usable runs that meet the reliability and quality criteria. Report the paired comparison between leaders; if its 95% CI includes 1, report the lowest observed median without declaring a winner.",
+    "min_usable": 30,
+    "max_failure_rate": 0.0,
+    "require_output_complete": true,
+    "min_accuracy": null,
+    "declared_at": "2026-11-25T12:00:21.492392Z"
+  },
+  "fingerprints": {
+    "dataset": {
+      "sha256": "87d5ab707b42d28a0a4c94f3781b42e4f326d60729c76c9dd50e792bc63b299b",
+      "files": 22,
+      "documents": 20,
+      "answer_key": true
+    },
+    "cost_profile_sha256": "91e594346645a7c4594387b1b21278fec8003447f48da2df03061aa79c87ee25"
+  },
+  "binary": {
+    "path": "bin/ai-workflows.exe",
+    "sha256": "08ac847f263eaf41f150d766945019aec2539abb90e5f86849b7eeeff09a0756",
+    "go_version": "go version go1.27.2 windows/amd64"
+  },
+  "backend": {
+    "url": "http://127.0.0.1:11434",
+    "version": "0.40.16",
+    "model": "qwen3:4b-instruct",
+    "model_digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+    "quantization": "Q4_K_M",
+    "declared_server_parallelism": 4,
+    "server_observation": "bench-env applied, OLLAMA_NUM_PARALLEL=4, MAX_LOADED_MODELS=1, AC power; c=2 excluded per docs/pilot-findings.md",
+    "preflight": {
+      "reachable": true,
+      "version": "0.40.16",
+      "installed": true,
+      "model_digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+      "quantization": "Q4_K_M",
+      "resident": false,
+      "size_vram_bytes": null,
+      "observed_at": "2026-11-25T12:00:21.492392Z"
+    }
+  },
+  "host": {
+    "hostname": "Tremouls",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "logical_cpus": 16,
+    "processor": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+    "python": "3.12.6"
+  },
+  "harness": "Python waits on one Go child at a time; build, warm-up, probes, CSV export and analysis happen outside the engine's measured workflow interval.",
+  "reference_controls": {
+    "T1": {
+      "corpus": "6bc0f095a1dfdd04901cc609d4e02e32344ed84c9f8f44629aaa069ef14808f6",
+      "binary": "08ac847f263eaf41f150d766945019aec2539abb90e5f86849b7eeeff09a0756",
+      "environment": {
+        "client_os": "windows",
+        "client_architecture": "amd64",
+        "logical_cpus": 16,
+        "gomaxprocs": 8,
+        "cpu_identity": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+        "physical_cores": null,
+        "backend_gpu_identity": null,
+        "unavailable": [
+          "physical core count not collected",
+          "backend GPU identity not collected; backend may be remote"
+        ]
+      },
+      "backend_version": "0.40.16",
+      "model_digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+      "inference": {
+        "url": "http://127.0.0.1:11434",
+        "model": "qwen3:4b-instruct",
+        "context": 8192,
+        "max_tokens": 1024,
+        "timeout": "5m0s"
+      },
+      "lexical": {
+        "top_terms": 10,
+        "overlap_threshold": 0.3,
+        "duplicate_threshold": 0.9,
+        "pair_batch_size": 64,
+        "max_reported_pairs": 20
+      },
+      "workflow": {
+        "topology": "T1",
+        "chunk_bytes": 1800,
+        "classification_bytes": 2400,
+        "group_size": 2
+      },
+      "prompt_version": "mixed-document-analysis-v1",
+      "instrumentation": "task-and-request-wall-events-v2",
+      "declared_server_parallelism": null
+    },
+    "T2": {
+      "corpus": "6bc0f095a1dfdd04901cc609d4e02e32344ed84c9f8f44629aaa069ef14808f6",
+      "binary": "08ac847f263eaf41f150d766945019aec2539abb90e5f86849b7eeeff09a0756",
+      "environment": {
+        "client_os": "windows",
+        "client_architecture": "amd64",
+        "logical_cpus": 16,
+        "gomaxprocs": 8,
+        "cpu_identity": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+        "physical_cores": null,
+        "backend_gpu_identity": null,
+        "unavailable": [
+          "physical core count not collected",
+          "backend GPU identity not collected; backend may be remote"
+        ]
+      },
+      "backend_version": "0.40.16",
+      "model_digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+      "inference": {
+        "url": "http://127.0.0.1:11434",
+        "model": "qwen3:4b-instruct",
+        "context": 8192,
+        "max_tokens": 1024,
+        "timeout": "5m0s"
+      },
+      "lexical": {
+        "top_terms": 10,
+        "overlap_threshold": 0.3,
+        "duplicate_threshold": 0.9,
+        "pair_batch_size": 64,
+        "max_reported_pairs": 20
+      },
+      "workflow": {
+        "topology": "T2",
+        "chunk_bytes": 1800,
+        "classification_bytes": 2400,
+        "group_size": 2
+      },
+      "prompt_version": "mixed-document-analysis-v1",
+      "instrumentation": "task-and-request-wall-events-v2",
+      "declared_server_parallelism": null
+    }
+  },
+  "completion": {
+    "finished_at": "2026-11-27T00:36:59.296929Z",
+    "target_usable": 30,
+    "usable_by_config": {
+      "T1-sequential-fifo-p1-c1": 30,
+      "T1-masterWorker-fifo-p4-c1": 30,
+      "T1-masterWorker-fifo-p4-c4": 30,
+      "T1-masterWorker-fifo-p7-c1": 30,
+      "T1-masterWorker-fifo-p7-c4": 30,
+      "T1-masterWorker-fifo-p8-c1": 30,
+      "T1-masterWorker-fifo-p8-c4": 30,
+      "T1-masterWorker-fifo-p16-c1": 30,
+      "T1-masterWorker-fifo-p16-c4": 30,
+      "T1-masterWorker-criticalPath-p4-c1": 30,
+      "T1-masterWorker-criticalPath-p4-c4": 30,
+      "T1-masterWorker-criticalPath-p7-c1": 30,
+      "T1-masterWorker-criticalPath-p7-c4": 30,
+      "T1-masterWorker-criticalPath-p8-c1": 30,
+      "T1-masterWorker-criticalPath-p8-c4": 30,
+      "T1-masterWorker-criticalPath-p16-c1": 30,
+      "T1-masterWorker-criticalPath-p16-c4": 30,
+      "T1-forkJoin-fifo-p4-c1": 30,
+      "T1-forkJoin-fifo-p4-c4": 30,
+      "T1-forkJoin-fifo-p7-c1": 30,
+      "T1-forkJoin-fifo-p7-c4": 30,
+      "T1-forkJoin-fifo-p8-c1": 30,
+      "T1-forkJoin-fifo-p8-c4": 30,
+      "T1-forkJoin-fifo-p16-c1": 30,
+      "T1-forkJoin-fifo-p16-c4": 30,
+      "T1-forkJoin-criticalPath-p4-c1": 30,
+      "T1-forkJoin-criticalPath-p4-c4": 30,
+      "T1-forkJoin-criticalPath-p7-c1": 30,
+      "T1-forkJoin-criticalPath-p7-c4": 30,
+      "T1-forkJoin-criticalPath-p8-c1": 30,
+      "T1-forkJoin-criticalPath-p8-c4": 30,
+      "T1-forkJoin-criticalPath-p16-c1": 30,
+      "T1-forkJoin-criticalPath-p16-c4": 30,
+      "T1-mapReducer-fifo-p4-c1": 30,
+      "T1-mapReducer-fifo-p4-c4": 30,
+      "T1-mapReducer-fifo-p7-c1": 30,
+      "T1-mapReducer-fifo-p7-c4": 30,
+      "T1-mapReducer-fifo-p8-c1": 30,
+      "T1-mapReducer-fifo-p8-c4": 30,
+      "T1-mapReducer-fifo-p16-c1": 30,
+      "T1-mapReducer-fifo-p16-c4": 30,
+      "T1-mapReducer-criticalPath-p4-c1": 30,
+      "T1-mapReducer-criticalPath-p4-c4": 30,
+      "T1-mapReducer-criticalPath-p7-c1": 30,
+      "T1-mapReducer-criticalPath-p7-c4": 30,
+      "T1-mapReducer-criticalPath-p8-c1": 30,
+      "T1-mapReducer-criticalPath-p8-c4": 30,
+      "T1-mapReducer-criticalPath-p16-c1": 30,
+      "T1-mapReducer-criticalPath-p16-c4": 30,
+      "T2-sequential-fifo-p1-c1": 30,
+      "T2-masterWorker-fifo-p4-c1": 30,
+      "T2-masterWorker-fifo-p4-c4": 30,
+      "T2-masterWorker-fifo-p7-c1": 30,
+      "T2-masterWorker-fifo-p7-c4": 30,
+      "T2-masterWorker-fifo-p8-c1": 30,
+      "T2-masterWorker-fifo-p8-c4": 30,
+      "T2-masterWorker-fifo-p16-c1": 30,
+      "T2-masterWorker-fifo-p16-c4": 30,
+      "T2-masterWorker-criticalPath-p4-c1": 30,
+      "T2-masterWorker-criticalPath-p4-c4": 30,
+      "T2-masterWorker-criticalPath-p7-c1": 30,
+      "T2-masterWorker-criticalPath-p7-c4": 30,
+      "T2-masterWorker-criticalPath-p8-c1": 30,
+      "T2-masterWorker-criticalPath-p8-c4": 30,
+      "T2-masterWorker-criticalPath-p16-c1": 30,
+      "T2-masterWorker-criticalPath-p16-c4": 30,
+      "T2-forkJoin-fifo-p4-c1": 30,
+      "T2-forkJoin-fifo-p4-c4": 30,
+      "T2-forkJoin-fifo-p7-c1": 30,
+      "T2-forkJoin-fifo-p7-c4": 30,
+      "T2-forkJoin-fifo-p8-c1": 30,
+      "T2-forkJoin-fifo-p8-c4": 30,
+      "T2-forkJoin-fifo-p16-c1": 30,
+      "T2-forkJoin-fifo-p16-c4": 30,
+      "T2-forkJoin-criticalPath-p4-c1": 30,
+      "T2-forkJoin-criticalPath-p4-c4": 30,
+      "T2-forkJoin-criticalPath-p7-c1": 30,
+      "T2-forkJoin-criticalPath-p7-c4": 30,
+      "T2-forkJoin-criticalPath-p8-c1": 30,
+      "T2-forkJoin-criticalPath-p8-c4": 30,
+      "T2-forkJoin-criticalPath-p16-c1": 30,
+      "T2-forkJoin-criticalPath-p16-c4": 30,
+      "T2-mapReducer-fifo-p4-c1": 30,
+      "T2-mapReducer-fifo-p4-c4": 30,
+      "T2-mapReducer-fifo-p7-c1": 30,
+      "T2-mapReducer-fifo-p7-c4": 30,
+      "T2-mapReducer-fifo-p8-c1": 30,
+      "T2-mapReducer-fifo-p8-c4": 30,
+      "T2-mapReducer-fifo-p16-c1": 30,
+      "T2-mapReducer-fifo-p16-c4": 30,
+      "T2-mapReducer-criticalPath-p4-c1": 30,
+      "T2-mapReducer-criticalPath-p4-c4": 30,
+      "T2-mapReducer-criticalPath-p7-c1": 30,
+      "T2-mapReducer-criticalPath-p7-c4": 30,
+      "T2-mapReducer-criticalPath-p8-c1": 30,
+      "T2-mapReducer-criticalPath-p8-c4": 30,
+      "T2-mapReducer-criticalPath-p16-c1": 30,
+      "T2-mapReducer-criticalPath-p16-c4": 30
+    },
+    "incomplete": [],
+    "complete": true
+  }
+}
