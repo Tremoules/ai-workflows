@@ -379,6 +379,140 @@ the server's slots with more than one request is slower than either filling them
 or using one stream**. Comparing c = 8 with that degraded c = 4 (a paired 2.1× on T1
 and 2.5× on T2) would measure the backend fault, not the limit.
 
+## 6. Model comparison: does the c = 4 speedup depend on model size?
+
+Phase 8 of the runbook asks whether concurrency pays off differently for a larger model.
+The literature predicts that it does
+([references.md](references.md#llm-inference-why-concurrency-helps-and-when-it-stops-helping)).
+Decoding one stream is limited by memory bandwidth, because every token re-reads all the
+weights. Concurrent streams share those reads, so a model with more weights should gain
+more from c = 4.
+
+### Design
+
+| Item | Value |
+| --- | --- |
+| Models | `qwen3:4b-instruct` (the campaign's model, 2.5 GB) and `qwen3:8b` (5.2 GB), both Q4_K_M, same Qwen3 architecture and tokenizer |
+| Configurations | T1 sequential baseline and the campaign's T1 leader, masterWorker·FIFO·p16·c4 (lowest observed median, not a proven winner) |
+| Repetitions | 30 seeded, randomized rounds per model: 60 / 60 runs usable per model, one session each (2 Dec 2026) |
+| Server | Ollama 0.40.16, 4 slots, context 8192, **8-bit KV cache** (`q8_0`, flash attention), max 1024 output tokens, temperature 0 |
+| Reasoning | Disabled for both models (`think: false`) |
+| Data | `models-qwen3-4b-instruct`, `models-qwen3-8b`, GPU log `model-comparisons.csv` |
+
+The 8-bit cache is needed because at context 8192 × 4 slots the 8B needs about 10.3 GB
+with the 16-bit cache, more than the card's 10 GB. With the 8-bit cache the model occupied 7.6 GB, and the card peaked at 8,075 MiB in use.
+The context cannot be reduced: the engine budgets prompts conservatively in bytes, and
+T1's longest prompt needs a context of about 7,700. Both models use the same server setup.
+
+### The 1.7B model was dropped: it changes the task graph
+
+The design originally included `qwen3:1.7b` as a third, smaller model. It failed in its
+first warm-up run. A diagnostic run with a larger context showed why: it classified
+**only 11 of 20 documents correctly and put 13 of them into one topic**, renewable energy,
+the first topic in the list. T1's final step for each topic merges all of that topic's
+summaries, so that one prompt grew to 12.3 KB, against the 6.7 KB the engine allows at
+context 8192. The engine refused it rather than silently cutting the input. Reasoning was
+not the cause: its answers were as short as the 4B's (about 17 tokens per
+classification, 133 per summary).
+
+A larger context would not give a fair comparison either. With 13 summaries in one topic
+and almost none in others, the task graph has a different shape, so its speedup would
+measure a different workload. **In an LLM workflow, the model's accuracy can change the
+task graph itself, not just how fast each task runs.** A model must be accurate enough
+before its speedup means anything. The 8B was checked the same way before its campaign:
+20 / 20 correct, 4 documents per topic.
+
+### Result: the 8B gains more from concurrency, but the 4B stays faster
+
+| T1 | qwen3:4b-instruct | qwen3:8b |
+| --- | --- | --- |
+| Sequential makespan (median) | 25.54 s | 39.89 s |
+| masterWorker·FIFO·p16·c4 (median) | 13.08 s | 18.83 s |
+| **Speedup at c = 4** [95% CI, paired rounds] | **1.95×** [1.90, 1.98] | **2.12×** [2.05, 2.15] |
+| Generation per stream, sequential → c = 4 | 164 → 86 tok/s | 109 → 64 tok/s |
+| Combined generation of 4 streams vs one | 2.09× | 2.34× |
+| Output tokens per workflow second, sequential → c = 4 | 148 → 288 | 102 → 223 |
+| GPU utilization, sequential / c = 4 | 86% / 77% | 91% / 86% |
+| HTTP p50 / p95 per request at c = 4 | 1.3 s / 2.3 s | 1.7 s / 3.5 s |
+| Output tokens per run (median), sequential / c = 4 | 3,772 / 3,759 | 4,060 / 4,189 |
+| Classification accuracy | 100% | 100% |
+
+**The 8B's speedup is 1.08× the 4B's [1.04, 1.12].** Under concurrency each 4B stream
+keeps 52% of its solo speed, and each 8B stream keeps 59%. Four 8B streams together
+generate 2.34× as much as one, against 2.09× for the 4B. A larger model spends a larger
+share of each token reading weights, and that is the part the four streams share.
+
+The 8B is not purely bandwidth-bound either. Its weights are 2.1× larger, but its single
+stream is only 1.5× slower, so fixed per-token costs also matter.
+
+The absolute comparison runs the other way. The two models ran in separate campaigns, so
+these ratios resample runs within each one:
+
+| T1 makespan | 8B / 4B [95% CI] |
+| --- | --- |
+| Sequential | **1.56× slower** [1.56, 1.57] |
+| c = 4 | **1.44× slower** [1.40, 1.50] |
+| 8B at c = 4 against 4B sequential | **0.74** [0.73, 0.76], 26% faster |
+
+Concurrency narrows the gap from 1.56× to 1.44× but does not close it. It does make the
+8B at c = 4 faster than the 4B run sequentially: concurrency is what makes the larger
+model affordable on a time budget.
+
+**Quality.** The 8B is not shown to give better results here. Both models classified
+every document correctly. The 8B writes about 8–11% more output tokens, but summary
+quality is not evaluated, and longer is not evidence of better. The experiment
+quantifies the time cost of the larger model, not a quality gain. Its slightly larger
+output also means slightly more work per run, which each model's own sequential baseline
+accounts for.
+
+### Checks
+
+- **Disabling reasoning changed nothing for the base model.** Its output tokens per run
+  (3,772 sequential, 3,759 at c = 4) match the campaign's cache-hit runs (3,754 and
+  3,772). Any reasoning would have added tokens.
+- **Makespan matches the campaign up to the 8-bit cache's cost.** Against the
+  campaign's cache-hit runs (25.18 s sequential, 12.36 s at c = 4), the base model is
+  1.4% and 5.8% slower. Phase 7 measured about 4% per stream for the 8-bit cache.
+- **Reproducible.** An earlier base-model attempt the same morning measured 25.53 s
+  sequential and 12.71 s at c = 4.
+- **No prompt-cache misses.** Every run of both models was a cache hit, against about
+  50% misses in the campaign's 16-bit setup. That is why the spread is narrow here
+  (IQR 0.2–1.3 s). With this server setup, T1's cache coin flip did not occur.
+- **Fit and health.** Both models were fully on the GPU (8,075 MiB peak on the card), with a
+  maximum of 64 °C, and no failures.
+
+### Limits
+
+Two model sizes show a direction, not a trend: the smaller model that would have made a
+third point was too inaccurate to use. Only T1 and one configuration were measured. A
+size ladder with more points would need models that pass the accuracy check, which may
+mean a different architecture.
+
+### Wording for the report
+
+> All generation settings were held fixed across the campaign: context, maximum
+> output tokens, temperature, the JSON schema and the system prompt. The model used
+> (`qwen3:4b-instruct`, the instruct-only Qwen3 release) has no reasoning mode, so
+> reasoning did not need to be controlled. The model comparison introduces models that
+> reason by default. To keep the task identical (read the prompt, write the JSON
+> answer), reasoning was explicitly disabled for every model in that experiment,
+> including the base model.
+
+> The model comparison runs both models on the same server setup: 4 slots, context
+> 8192, and an 8-bit KV cache. The cache setting is needed for the 8B model to fit in
+> 10 GB of VRAM. The base model is re-measured under this setup. Its output token
+> counts match the campaign's, so disabling reasoning had no measurable effect, and the
+> campaign results stand unchanged next to the model comparison.
+
+> The larger model benefits more from inference concurrency (speedup 2.12× against
+> 1.95×, a ratio of 1.08 [1.04, 1.12]), as expected when decoding is
+> memory-bandwidth-bound and concurrent streams share each weight read. This narrows
+> but does not close the absolute gap: the 8B model is 1.56× slower than the 4B model
+> sequentially and 1.44× slower at c = 4. Concurrency does, however, make the 8B model
+> at c = 4 about 26% faster than the 4B model run sequentially. Both models classified
+> every document correctly; summary quality was not evaluated, so the experiment
+> quantifies the time cost of the larger model, not a quality benefit.
+
 ## Summary for the report
 
 1. On this backend (one RTX 3080, Ollama 0.40.16, 4 server slots), **client inference
@@ -401,6 +535,10 @@ and 2.5× on T2) would measure the backend fault, not the limit.
    c = 4 to 8 slots at c = 8 makes T2 1.21× faster and T1 1.37× slower. A server with
    more slots than requests in flight (c = 2 on 4 slots, c = 4 on 8 slots) falls into a
    slow mode, so the server's slot count should match the client limit.
+6. **A larger model gains more from concurrency but stays slower.** At c = 4,
+   `qwen3:8b` speeds up 2.12× against 1.95× for `qwen3:4b-instruct`, yet it is still
+   1.44× slower in absolute terms. A smaller model, `qwen3:1.7b`, was too inaccurate
+   to compare: its misclassifications changed the task graph itself.
 
 ## Reproducing
 
@@ -443,6 +581,13 @@ same two commands with those `runs.csv` paths. The cross-setup ratios compare th
 campaign's `T1-masterWorker-fifo-p16-c4` (cache-hit runs) and
 `T2-masterWorker-criticalPath-p16-c4` with the capacity `-c8` configurations, by
 resampling runs inside each setup.
+
+The model comparison (section 6) uses `output/benchmarks/models-qwen3-4b-instruct/` and
+`models-qwen3-8b/`, with GPU log `model-comparisons.csv`. Their `analysis/` folders come
+from the same commands. The 1.7B evidence is in `models-qwen3-1.7b/` (the failed
+warm-up) and `models-qwen3-1.7b/diagnostic-context16384/` (the diagnostic run with its
+classifications). The 8B's pre-check is in `models-qwen3-8b-diagnostic/`. The earlier
+base-model attempt is kept as `models-qwen3-4b-instruct-first-attempt/`.
 
 GPU figures join `campaign-large-q4-gpu.csv` to each run's `started_at`/`finished_at`
 interval.

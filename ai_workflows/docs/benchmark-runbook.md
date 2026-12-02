@@ -22,7 +22,7 @@ For how each tool works, see:
 | 5 | Final campaign: 30 reps, both policies, limits 1 and 4 | about 43 h over several nights, resumable |
 | 6 | Analyze and report | 15 min |
 | 7 | Capacity experiment: c = 4 vs c = 8 on each topology's best setup | about 2.5 h |
-| 8 | Model comparison: does the c = 4 speedup depend on model size? | about 1.5 h, plus downloads |
+| 8 | Model comparison: does the c = 4 speedup depend on model size? | about 1 h, plus downloads |
 
 Fixed choices for this campaign:
 
@@ -490,14 +490,21 @@ decoding one stream is memory-bandwidth-bound, because every token re-reads all 
 weights. Running 4 streams shares those reads, so a larger model should gain more from
 c = 4 than a small one.
 
+> **Outcome (2 Dec 2026):** `qwen3:1.7b` was dropped. It classified only 11 of 20
+> documents correctly, which overflowed T1's combine prompt and would change the task
+> graph. The comparison was run with the 4B and the 8B only. Results are in
+> [campaign-results.md, section 6](campaign-results.md#6-model-comparison-does-the-c--4-speedup-depend-on-model-size).
+> Before adding any model, run the accuracy pre-check in step 3.
+
 ### The design
 
-Three models from one architecture, so model size is the only thing that changes. The
-same architecture and tokenizer give identical prompts and token counts:
+The planned design used three models from one architecture, so model size is the only
+thing that changes. The same architecture and tokenizer give identical prompts and
+token counts:
 
 | Model | Ollama tag | Weights (Q4_K_M) | Role |
 | --- | --- | --- | --- |
-| Qwen3 1.7B | `qwen3:1.7b` | 1.4 GB | smaller |
+| Qwen3 1.7B | `qwen3:1.7b` | 1.4 GB | smaller; dropped, see the outcome note |
 | Qwen3 4B Instruct | `qwen3:4b-instruct` | 2.5 GB | the campaign's model, re-measured here |
 | Qwen3 8B | `qwen3:8b` | 5.2 GB | larger |
 
@@ -511,7 +518,7 @@ FIFO needs no cost profile, so nothing has to be calibrated per model. The resul
 each model's speedup at c = 4 against its own sequential baseline, plus its
 single-stream generation rate.
 
-Settings shared by all three models:
+Settings shared by all models:
 
 - **`--think false`.** `qwen3:1.7b` and `qwen3:8b` reason before answering by default.
   This would spend the 1024-token budget and generation time on text the engine
@@ -528,11 +535,7 @@ Settings shared by all three models:
 
 ### 1. Download the models
 
-These are about 1.4 GB and 5.2 GB:
-
-```powershell
-ollama pull qwen3:1.7b
-```
+The 8B is about 5.2 GB:
 
 ```powershell
 ollama pull qwen3:8b
@@ -548,25 +551,34 @@ It should end with `OLLAMA_NUM_PARALLEL=4, ..., OLLAMA_KV_CACHE_TYPE=q8_0, OLLAM
 
 ### 3. Run one campaign per model
 
-Run the base model first, then the 1.7B, then the 8B. The command is the same except for
-`--model`, `--campaign-id`, and the GPU log file name (`models-<campaign>-gpu.csv` if
-you use it). The runner records each model's digest and refuses runs whose digest
-changes, so a campaign can never mix models.
+**Accuracy pre-check for any model other than the base.** Run one unmeasured
+sequential run with a large context, so it completes even if prompts grow, and score
+its classifications. Any campaign binary works, for example the base campaign's:
+
+```powershell
+output\benchmarks\models-qwen3-4b-instruct\bin\ai-workflows.exe -executor sequential -topology T1 -dataset data\examples\document-analysis-large -model qwen3:8b -think false -context 16384 -ollama-url http://127.0.0.1:11434 -output output\benchmarks\models-qwen3-8b-diagnostic
+```
+
+Compare `classification.assignments` in its `results.json` with
+`data\examples\document-analysis-large\expected_assignments.json`. Only run the
+campaign if every document is correct, with 4 per topic. Misclassified documents change
+which summaries each combine task merges, so the task graph would differ from the
+other models'.
+
+Run the base model first, then the 8B. The command is the same except for `--model`,
+`--campaign-id`, and the GPU log file name if you use one. The runner records each
+model's digest and refuses runs whose digest changes, so a campaign can never mix
+models.
 
 ```powershell
 python scripts\run-benchmarks.py --model qwen3:4b-instruct --campaign-id models-qwen3-4b-instruct --think false --topologies T1 --executors masterWorker --policies fifo --workers 16 --inference-limits 4 --dataset data\examples\document-analysis-large --declared-server-parallelism 4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; model comparison"
 ```
 
 ```powershell
-python scripts\run-benchmarks.py --model qwen3:1.7b --campaign-id models-qwen3-1.7b --think false --topologies T1 --executors masterWorker --policies fifo --workers 16 --inference-limits 4 --dataset data\examples\document-analysis-large --declared-server-parallelism 4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; model comparison"
-```
-
-```powershell
 python scripts\run-benchmarks.py --model qwen3:8b --campaign-id models-qwen3-8b --think false --topologies T1 --executors masterWorker --policies fifo --workers 16 --inference-limits 4 --dataset data\examples\document-analysis-large --declared-server-parallelism 4 --server-observation "bench-env applied, OLLAMA_NUM_PARALLEL=4, OLLAMA_KV_CACHE_TYPE=q8_0, OLLAMA_FLASH_ATTENTION=1, AC power; model comparison"
 ```
 
-Expected durations: about 22 min for the base model (from the campaign's timings), about
-15 min for the 1.7B, and 40–50 min for the 8B, which generates at roughly half the speed.
+Measured durations on 2 Dec 2026: about 20 min for the base model and 30 min for the 8B.
 `--dry-run --eta-from output\benchmarks\campaign-large-q4\runs.csv` gives about 21 min
 for every model, because it reuses the base model's timings; only the base estimate is
 reliable.
@@ -585,7 +597,7 @@ Select-String -Path output\bench-env\ollama-serve.log -Pattern "offloaded .* lay
 `n_seq_max = 4`, and `K (q8_0)`. If the model is partly on the CPU, stop: its numbers
 are invalid.
 
-Also look at the first completed run of `qwen3:1.7b` and `qwen3:8b`. Its
+Also look at the first completed run of the 8B. Its
 `ollama_backend_output_tokens` in `runs.csv` should be about 3,800, like the base
 model's. A much larger count means the model is still reasoning. Stop and report it.
 
@@ -595,10 +607,6 @@ For each campaign:
 
 ```powershell
 .venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\models-qwen3-4b-instruct\runs.csv
-```
-
-```powershell
-.venv\Scripts\python scripts\analyze-benchmarks.py --csv output\benchmarks\models-qwen3-1.7b\runs.csv
 ```
 
 ```powershell
@@ -641,7 +649,7 @@ Use this paragraph, or one close to it, where the report describes the model com
 
 Add the server setting and the base-model check alongside it:
 
-> The model comparison runs all three models on the same server setup: 4 slots, context
+> The model comparison runs both models on the same server setup: 4 slots, context
 > 8192, and an 8-bit KV cache. The cache setting is needed for the 8B model to fit in
 > 10 GB of VRAM. The base model is re-measured under this setup. Its output token
 > counts match the campaign's, so disabling reasoning had no measurable effect, and the
