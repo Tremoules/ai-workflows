@@ -117,7 +117,7 @@ These systems modify the server or require a new programming model, and evaluate
 
 \noindent\textbf{Campaign.} Topology (T1, T2) $\times$ executor (pool, fork--join, MapReduce) $\times$ policy (FIFO, critical path) $\times$ workers $p\in\{4,7,8,16\}$ $\times$ client limit $c\in\{1,4\}$, plus one sequential baseline per topology ($p{=}c{=}1$): 98 configurations. Each ran once per round in 30 seeded rounds with randomised order, after an untimed warm-up, giving $\runsTotal$ runs over 36.5 hours; all $\runsUsable$ were usable, with 100\% classification accuracy and complete output. Worker counts bracket the limit ($p{=}c{=}4$), leave spare workers ($7, 8$, the core count) and oversubscribe ($16$).
 
-\noindent\textbf{Statistics.} All results report median makespan. A comparison between a reference and a candidate configuration is the ratio of their median makespans over the 30 rounds (above~1: the candidate is faster), with a 95\% percentile bootstrap interval that resamples whole rounds, so slow drift affects both sides~\cite{efron1993}. A difference is \emph{significant} when the interval excludes~1. Comparisons across separate campaigns cannot be paired and resample runs within each. The ranking rule, declared before data collection, was the lowest median among fully valid configurations.
+\noindent\textbf{Statistics.} All results report median makespan. A comparison between a reference and a candidate configuration is the ratio of their median makespans over the 30 rounds (above~1: the candidate is faster), with a 95\% percentile bootstrap interval that resamples whole rounds, so slow drift affects both sides~\cite{efron1993}. A difference is \emph{significant} when the interval excludes~1. Comparisons across separate campaigns cannot be paired and resample runs within each. Because timings are right-skewed and, for T1, bimodal (Fig.~\ref{fig:violins}), significance is also tested without a normality assumption: Mann--Whitney U for two configurations, summarised by Cliff's $\delta$ (the probability that the first configuration's run is faster minus the reverse; $\pm1$ is complete separation, $|\delta|<0.15$ negligible), and Kruskal--Wallis for the four worker counts, with pairwise follow-ups only where it rejects. Every family of tests is Holm-corrected at $\alpha=0.05$. T1 rank tests use cache-hit runs only (Section~\ref{sec:backend}). The ranking rule, declared before data collection, was the lowest median among fully valid configurations.
 
 \noindent\textbf{Deviations from the proposal.} The pilots ran on a MacBook (Apple M-series, Metal); the campaign moved to the RTX~3080 named in the proposal, where host load could be controlled. Pilots on the RTX~3080 also tested $c{=}2$ and found it bimodal (Section~\ref{sec:backend}), so it was dropped. The planned synthetic CPU-heavy track was not run, because the measured CPU share of the real workload (below 0.01\%) made the inference-bound case the one to characterise first.
 
@@ -126,7 +126,9 @@ These systems modify the server or require a new programming model, and evaluate
 
 \subsection{Inference concurrency dominates (RQ1)}\label{sec:limit}
 
-Raising the client limit from \cc1 to \cc4 makes every configuration faster: median \limitMedTOne$\times$ on T1 and \limitMedTTwo$\times$ on T2, significant in \limitSigTOne{} and \limitSigTTwo{} comparisons. At \cc1 there is no speedup over the sequential baseline (Table~\ref{tab:speedup}, Fig.~\ref{fig:speedup}), whatever the executor or worker count: with one request in flight, the workflow runs at the speed of one model stream, and CPU work cannot shorten it. Four streams roughly double aggregate generation (about 170 to 320--360 output tokens/s) while each stream slows from about 170 to 80--90 tokens/s, which matches the $\approx$2$\times$ makespan gain.
+Raising the client limit from \cc1 to \cc4 makes every configuration faster: median \limitMedTOne$\times$ on T1 and \limitMedTTwo$\times$ on T2, significant in \limitSigTOne{} and \limitSigTTwo{} comparisons. The rank test agrees in \limMwuSig{} cells, with Cliff's $\delta = \limDeltaMin$ in every cell: every \cc4 run is faster than every \cc1 run of the same configuration (Fig.~\ref{fig:violins}). At \cc1 there is no speedup over the sequential baseline (Fig.~\ref{fig:scal}, Table~\ref{tab:speedup}), whatever the executor or worker count: with one request in flight, the workflow runs at the speed of one model stream, and CPU work cannot shorten it.
+
+The scalability plot also shows how far from ideal the gain is. Four streams give a speedup near 2, an efficiency of about 0.5. The backend sets this limit, not the scheduler: four streams roughly double aggregate generation (about 170 to 320--360 output tokens/s) while each stream slows from about 170 to 80--90 tokens/s (Fig.~\ref{fig:throughput}). Decoding is memory-bandwidth-bound, so concurrent streams share weight reads but compete for the same bandwidth; this plays the role of Amdahl's serial fraction~\cite{amdahl1967}.
 
 This answers RQ1 in H1's favour, but not in the way the proposal expected: gains are limited by inference capacity, and the worker count is irrelevant once $p\ge c$ (Section~\ref{sec:policy}). In fact, within the same cache stratum (Section~\ref{sec:backend}), concurrent executors at \cc1 are 0.3--1.6\% \emph{slower} than sequential in 18 of 24 cells: the scheduler, worker pool and limiter cost about 1\% when nothing can overlap.
 
@@ -147,43 +149,50 @@ This answers RQ1 in H1's favour, but not in the way the proposal expected: gains
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/speedup.pdf}
-  \caption{Speedup against sequential per configuration (dots: worker counts $\times$ policies; bar: median). Faint squares at 1.0: \cc1; dots near 2: \cc4.}
-  \label{fig:speedup}
+  \includegraphics[width=\columnwidth]{figures/scalability.pdf}
+  \caption{Scalability: speedup against the sequential baseline by worker count, with 95\% bootstrap CIs, for each executor and policy at \cc1 (squares) and \cc4 (circles). Right axis: efficiency at \cc4. Worker count changes nothing; the client limit sets the speedup, which reaches half of the ideal.}
+  \label{fig:scal}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/violins.pdf}
+  \caption{Makespan distributions of all \runsTotal{} runs: sequential (30 runs) and each executor at each limit (240 runs: 4 worker counts $\times$ 2 policies $\times$ 30). Bars: interquartile range; dots: median. T1's two lobes are prompt-cache hits and misses (Section~\ref{sec:backend}).}
+  \label{fig:violins}
 \end{figure}
 
 \subsection{The persistent pool is the best executor}\label{sec:executors}
 
-At \cc4 the pool is consistently fastest (Table~\ref{tab:executors}). On T2 it beats fork--join by \exeTTwoPoolFj\% and MapReduce by \exeTTwoPoolMr\%, significant in 7/8 and 8/8 cells. On T1 the paired comparison finds almost nothing, because prompt-cache noise (Section~\ref{sec:backend}) inflates T1's spread; comparing within cache strata recovers the same direction, \exeTOnePoolFj\% and \exeTOnePoolMr\%. At \cc1 the executors are indistinguishable (ratios \exeCOneRange), as all wait on one request at a time.
+At \cc4 the pool is consistently fastest (Table~\ref{tab:executors}). On T2 it beats fork--join by \exeTTwoPoolFj\% and MapReduce by \exeTTwoPoolMr\%, significant in 7/8 and 8/8 cells by both bootstrap and Mann--Whitney, with large effects ($\delta$ of +0.54 and +0.88). On T1 the paired comparison finds almost nothing, because prompt-cache noise (Section~\ref{sec:backend}) inflates T1's spread; comparing within cache strata recovers the same direction, \exeTOnePoolFj\% and \exeTOnePoolMr\%. At \cc1 the executors are indistinguishable (ratios \exeCOneRange), as all wait on one request at a time.
 
 The reason is structural. In the pool, a request becomes eligible the moment its dependencies finish. Fork--join's fixed lanes and MapReduce's stage boundaries sometimes hold a ready request back while a slot is free, so fewer than four requests are in flight for part of the run. T2 exposes more requests and more stage boundaries, so its executor gap is larger.
 
 No exact configuration wins under the declared ranking rule. The lowest observed medians were pool\,·\,FIFO\,·\,\pp{16} on T1 (12.8\,s) and pool\,·\,critical path\,·\,\pp7 on T2 (43.1\,s), but neither leader's interval excludes~1 against its runners-up; T2's top eight are all pool configurations within 1.4\%. The supported conclusion is the pool at \cc4, with policy and workers interchangeable.
 
-\begin{table}[t]
-  \caption{Executor comparisons at \cc4: median makespan reduction of the first executor over the 8 worker\,$\times$\,policy cells, and cells whose 95\% CI excludes 1.}
+\begin{table*}[t]
+  \caption{Executor comparisons at \cc4 over the 8 worker\,$\times$\,policy cells. Effect: median makespan reduction of the first executor. $\delta$: median Cliff's delta (positive: the first executor is faster). Significant cells: bootstrap CI excludes~1, and Mann--Whitney U after Holm correction over the 24 tests of each topology. T1 uses cache strata for the effect and bootstrap, and cache-hit runs for $\delta$ and the rank test.}
   \label{tab:executors}
-  \centering\small\setlength{\tabcolsep}{2.4pt}
-  \begin{tabular}{@{}lccccc@{}}
+  \centering\small\setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}lcccccccc@{}}
     \toprule
-    & \multicolumn{2}{c}{T2, paired} & T1, paired & \multicolumn{2}{c}{T1, cache strata} \\
-    \cmidrule(lr){2-3}\cmidrule(lr){4-4}\cmidrule(l){5-6}
-    Comparison & Effect & Sig. & Sig. & Effect & Sig. \\
+    & \multicolumn{4}{c}{T2} & \multicolumn{4}{c}{T1} \\
+    \cmidrule(lr){2-5}\cmidrule(l){6-9}
+    Comparison & Effect & $\delta$ & Bootstrap & Mann--Whitney & Effect & $\delta$ & Bootstrap & Mann--Whitney \\
     \midrule
     \tabinput{tables/executors.tex}
     \bottomrule
   \end{tabular}
-\end{table}
+\end{table*}
 
 \subsection{Policy and workers: real CPU effects, no makespan effect (RQ1, RQ2)}\label{sec:policy}
 
-FIFO and critical path give the same makespan: only \polSig{} comparisons are significant. More workers do not help either: \wrkSigTOne{} worker comparisons are significant on T1 and \wrkSigTTwo{} on T2, in both directions and within $\pm$3\%. H2 is therefore rejected on this workload. At \cc4, typically 7--22 ready requests wait for a slot; dispatch order and CPU workers cannot shorten the GPU's queue.
+FIFO and critical path give the same makespan: no comparison survives Holm correction (Mann--Whitney \polMwuSig; bootstrap \polSig{} uncorrected), and the median $|\delta|$ is \polDelta, a negligible effect. More workers do not help either. Kruskal--Wallis across the four worker counts rejects in \kwSigTOne{} groups on T1 and \kwSigTTwo{} on T2 after correction, and only \kwPairSig{} pairwise follow-ups within them survive; the \wrkSigTTwo{} uncorrected bootstrap differences on T2, in both directions and within $\pm$3\%, are what chance produces across this many comparisons. H2 is therefore rejected on this workload, and Fig.~\ref{fig:scal} shows the flat lines. At \cc4, typically 7--22 ready requests wait for a slot; dispatch order and CPU workers cannot shorten the GPU's queue.
 
 The CPU view shows that these knobs are not inert; their effects are just invisible in makespan. CPU work totals only about 4--7\,ms per run ($\approx$0.008\% of makespan), yet:
 
 \noindent\emph{Workers.} From \pp4 to \pp{16} at \cc4, peak concurrent CPU tasks rise up to 6$\times$ and the CPU phase's active time shrinks up to 2.8$\times$, but summed CPU task time grows up to 1.6$\times$: classic parallel scaling, with 16 workers sharing 8 Go threads.
 
-\noindent\emph{Executor overlap.} Fig.~\ref{fig:cpu} shows when the initial lexical analysis completes. With spare workers ($p>c$) the pool runs CPU tasks on workers inference does not occupy, so the analysis finishes in milliseconds, overlapping the first model requests. Fork--join and MapReduce finish it only after seconds, because CPU tasks wait for their lane or stage behind inference: the pool is 1,300--7,800$\times$ earlier.
+\noindent\emph{Executor overlap.} Fig.~\ref{fig:cpu} shows the distribution of when the initial lexical analysis completes. With spare workers ($p>c$) the pool runs CPU tasks on workers inference does not occupy, so the analysis finishes in milliseconds, overlapping the first model requests. Fork--join and MapReduce finish it only after seconds, because CPU tasks wait for their lane or stage behind inference: the pool is 1,300--7,800$\times$ earlier.
 
 \noindent\emph{Policy.} Critical path ranks CPU tasks (microseconds in the profile) below inference (0.2--1.2\,s), so with spare workers CPU tasks wait 2.4--6$\times$ longer than under FIFO. With $p{=}c{=}4$ the roles reverse: FIFO lets inference occupy every worker and CPU tasks wait 7\,s (T1) and 15.5\,s (T2) at the 95th percentile, whereas critical path, which ranks the preparation tasks that gate classification first, cuts the wait to milliseconds.
 
@@ -191,8 +200,8 @@ H1 and H2 thus hold for the CPU side of the workflow; with a CPU-heavy workload 
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/cpu_view.pdf}
-  \caption{CPU view at \cc4: time from workflow start until the initial lexical analysis completes (median, log scale). Only the pool with spare workers ($p>c$) overlaps CPU work with inference.}
+  \includegraphics[width=\columnwidth]{figures/cpu_box.pdf}
+  \caption{CPU view at \cc4: time from workflow start until the initial lexical analysis completes, log scale (boxes: interquartile range, whiskers: 1.5\,IQR; 120 runs per box at $p\ge7$, 30 at \pp4). Only the pool with spare workers ($p>c$) overlaps CPU work with inference.}
   \label{fig:cpu}
 \end{figure}
 
@@ -202,18 +211,31 @@ T2's makespan is \topoCOne$\times$ T1's at \cc1 and \topoCFour$\times$ at \cc4. 
 
 \subsection{Backend effects}\label{sec:backend}
 
-\noindent\textbf{T1 prompt-cache coin flip.} About \cacheMissShare\% of T1 runs miss Ollama's prompt cache, whatever the configuration: their cached share of prompt tokens drops from $\approx$0.95 to $\approx$0.1. A miss costs \cachePenCOne\% at \cc1 and \cachePenCFour\% at \cc4 (Fig.~\ref{fig:cache}). The miss rate is 41--57\% in every configuration, including sequential, and independent of the previous run; it depends on which slot holds the shared prefix. Because a miss is independent of the configuration, T1 can be compared fairly within each stratum: the median ratio is taken among hits and among misses, and the two are combined by geometric mean. This is how Table~\ref{tab:speedup} and Table~\ref{tab:executors} report T1. Without it, T1's \cc1 baseline happened to fall among the misses and showed a spurious 1.06--1.12$\times$ ``speedup''. T2's prompts share less prefix (cached share \cacheTTwo) and are unaffected.
+\noindent\textbf{T1 prompt-cache coin flip.} About \cacheMissShare\% of T1 runs miss Ollama's prompt cache, whatever the configuration: their cached share of prompt tokens drops from $\approx$0.95 to $\approx$0.1. A miss costs \cachePenCOne\% at \cc1 and \cachePenCFour\% at \cc4; it is the lower lobe of each T1 violin in Fig.~\ref{fig:violins}. The split is clean: every run's cached share is below 0.3 or above 0.8. The miss rate is 41--57\% in every configuration, including sequential, and independent of the previous run; it depends on which slot holds the shared prefix. Because a miss is independent of the configuration, T1 can be compared fairly within each stratum: the median ratio is taken among hits and among misses, and the two are combined by geometric mean. This is how Table~\ref{tab:speedup} and Table~\ref{tab:executors} report T1. Without it, T1's \cc1 baseline happened to fall among the misses and showed a spurious 1.06--1.12$\times$ ``speedup''. T2's prompts share less prefix (cached share \cacheTTwo) and are unaffected.
 
 \noindent\textbf{Partial-slot slow mode.} In pilots on this host, \cc2 on the 4-slot server was bimodal: concurrent T1 runs spanned \pilTOneCTwoSpread\,s (5th--95th percentile) against \pilTOneCOneSpread\,s at \cc1, and T2 runs \pilTTwoCTwoSpread\,s; the median showed no gain over \cc1. GPU telemetry showed lower utilisation and power with \emph{higher} clocks: the GPU was idle, not throttled. Filling part of the server's slots with more than one request is slower than one stream or all slots, so \cc2 was dropped and the campaign used \cc{q}.
 
+\subsection{More server capacity (RQ4)}
+
+\begin{table*}[t]
+  \caption{Model size on T1. Speedup: paired rounds within each model.}
+  \label{tab:models}
+  \centering\small\setlength{\tabcolsep}{10pt}
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    & \texttt{qwen3:4b-instruct} & \texttt{qwen3:8b} \\
+    \midrule
+    \tabinput{tables/models.tex}
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/t1_cache.pdf}
-  \caption{T1 makespan of all concurrent and sequential runs, split by prompt-cache hit (cached share $\ge 0.5$) or miss. The split is clean: no run lies between 0.3 and 0.8.}
-  \label{fig:cache}
+  \includegraphics[width=\columnwidth]{figures/throughput.pdf}
+  \caption{Throughput scaling against the number of concurrent streams. Top: workflow output tokens per second relative to one stream, with the ideal linear line. Bottom: generation rate of each stream. 1 and 4 streams: campaign (T1 cache-hit runs); 8 streams: 8-slot setup; 4B and 8B with an 8-bit KV cache: model comparison.}
+  \label{fig:throughput}
 \end{figure}
-
-\subsection{More server capacity (RQ4)}
 
 Does concurrency keep paying beyond four? This experiment compared each topology's leading pool configuration (T1: FIFO, T2: critical path, both \pp{16}) in two \emph{matched} setups, each with as many client requests as server slots: the campaign's 4 slots at \cc4, and 8 slots at \cc8 (30 new rounds per topology). Eight slots only fit in 10\,GB with an 8-bit KV cache and flash attention, which costs about 4\% per stream.
 
@@ -231,26 +253,14 @@ Does concurrency keep paying beyond four? This experiment compared each topology
   \end{tabular}
 \end{table}
 
-The answer depends on the workload (Table~\ref{tab:capacity}). T2 is \capTTwo: its 135 requests keep eight streams busy, so total generation rises by about a fifth although each request is slower. T1 is \capTOne: with 45 requests, much of the run has fewer than eight in flight, each stream is slower than at four slots, and output per second drops by a quarter. More slots pay off only when the workload fills them. Two caveats: the comparison is not a single controlled change (KV-cache precision differs, and prompt-cache reuse rises with eight slots, to \capCacheTOne{} on T1 and \capCacheTTwo{} on T2), and \cc4 on the 8-slot server could not serve as a same-server control because it fell into the partial-slot slow mode (T1 \capSlowTOne\,s, T2 \capSlowTTwo\,s, slower than sequential).
+The answer depends on the workload (Table~\ref{tab:capacity}, Fig.~\ref{fig:throughput}). T2 is \capTTwo: its 135 requests keep eight streams busy, so total generation rises by about a fifth although each request is slower. T1 is \capTOne: with 45 requests, much of the run has fewer than eight in flight, each stream is slower than at four slots, and output per second drops by a quarter. More slots pay off only when the workload fills them. Two caveats: the comparison is not a single controlled change (KV-cache precision differs, and prompt-cache reuse rises with eight slots, to \capCacheTOne{} on T1 and \capCacheTTwo{} on T2), and \cc4 on the 8-slot server could not serve as a same-server control because it fell into the partial-slot slow mode (T1 \capSlowTOne\,s, T2 \capSlowTTwo\,s, slower than sequential).
 
 \subsection{Model size (RQ5)}
 
 The roofline argument predicts that a model with more weights gains more from concurrency, since concurrent streams share each weight read. The experiment ran T1's sequential baseline and pool\,·\,FIFO\,·\,\pp{16}\,·\,\cc4 for \texttt{qwen3:4b-instruct} and \texttt{qwen3:8b} (same architecture and tokenizer, Q4\_K\_M), 30 rounds each, on one server setup (4 slots, context 8192, 8-bit KV cache so that the 8B fits in VRAM). The campaign's model has no reasoning mode; the 8B reasons by default, so reasoning was disabled (\texttt{think:\,false}) for both, keeping the task identical. The 4B's output token counts matched the campaign's, so the setting had no measurable effect on it.
 
-\begin{table*}[t]
-  \caption{Model size on T1. Speedup: paired rounds within each model.}
-  \label{tab:models}
-  \centering\small\setlength{\tabcolsep}{10pt}
-  \begin{tabular}{@{}lcc@{}}
-    \toprule
-    & \texttt{qwen3:4b-instruct} & \texttt{qwen3:8b} \\
-    \midrule
-    \tabinput{tables/models.tex}
-    \bottomrule
-  \end{tabular}
-\end{table*}
 
-The larger model benefits more (Table~\ref{tab:models}): its speedup is \modSpRatio{} times the 4B's. Each 8B stream keeps \modStreamKeepEight\% of its solo speed under concurrency, each 4B stream \modStreamKeepFour\%. The 8B is not purely bandwidth-bound either: its weights are 2.1$\times$ larger but its single stream only 1.5$\times$ slower. In absolute terms the gap narrows but does not close: the 8B/4B makespan ratio is \modSeq{} sequentially and \modConc{} at \cc4 (95\% CIs). Concurrency does make the 8B at \cc4 faster than the 4B run sequentially (ratio \modCross). Both models classified every document correctly; summary quality was not evaluated, so this quantifies the time cost of the larger model, not a quality gain.
+The larger model benefits more (Table~\ref{tab:models}, Fig.~\ref{fig:throughput}): its speedup is \modSpRatio{} times the 4B's. Each 8B stream keeps \modStreamKeepEight\% of its solo speed under concurrency, each 4B stream \modStreamKeepFour\%. The 8B is not purely bandwidth-bound either: its weights are 2.1$\times$ larger but its single stream only 1.5$\times$ slower. In absolute terms the gap narrows but does not close: the 8B/4B makespan ratio is \modSeq{} sequentially and \modConc{} at \cc4 (95\% CIs). Concurrency does make the 8B at \cc4 faster than the 4B run sequentially (ratio \modCross). Both models classified every document correctly; summary quality was not evaluated, so this quantifies the time cost of the larger model, not a quality gain.
 
 A third, smaller model, \texttt{qwen3:1.7b}, was dropped: it classified only \smallCorrect{} of 20 documents correctly, putting \smallTop{} into one topic. That topic's merge prompt then exceeded the context budget and the engine refused it. A larger context would not help: with the classification wrong, the task graph has a different shape. \emph{In an LLM workflow the model's accuracy can change the task graph itself}, so a model must be accurate enough before its speedup means anything.
 

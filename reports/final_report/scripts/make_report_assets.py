@@ -16,6 +16,7 @@ resample runs within each campaign instead.
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import matplotlib
@@ -139,27 +140,6 @@ def speedups(camp: pd.DataFrame, t1cache: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def figure_speedup(sp: pd.DataFrame):
-    fig, axes = plt.subplots(1, 2, figsize=(3.35, 1.75), sharey=True)
-    for ax, topology in zip(axes, ("T1", "T2")):
-        sub = sp[sp.topology == topology]
-        for i, executor in enumerate(EXECUTORS):
-            for j, limit in enumerate((1, 4)):
-                x = i + (j - 0.5) * 0.36
-                vals = sub[(sub.executor == executor) & (sub.limit == limit)]
-                jitter = np.linspace(-0.11, 0.11, len(vals))
-                ax.scatter(x + jitter, vals.speedup, s=5, color=COLORS[executor],
-                           marker="o" if limit == 4 else "s", alpha=0.85 if limit == 4 else 0.45, lw=0)
-                ax.hlines(vals.speedup.median(), x - 0.15, x + 0.15, color="black", lw=0.9)
-        ax.axhline(1, color="#666666", lw=0.6)
-        ax.set_xticks(range(3), ["Pool", "Fork-\njoin", "Map-\nReduce"])
-        ax.set_title(f"{topology}" + (" (within cache strata)" if topology == "T1" else " (paired rounds)"))
-        ax.text(0.02, 0.97, "left: c=1   right: c=4", transform=ax.transAxes, va="top", fontsize=5.5, color="#555")
-    axes[0].set_ylabel("speedup vs sequential")
-    axes[0].set_ylim(0.9, 2.2)
-    fig.tight_layout(pad=0.5, w_pad=0.6)
-    fig.savefig(FIGURES / "speedup.pdf")
-    plt.close(fig)
 
 
 def table_speedup(sp: pd.DataFrame, camp: pd.DataFrame):
@@ -217,7 +197,6 @@ def executor_table(comp: pd.DataFrame, t1cache: pd.DataFrame):
         key = {"masterWorker": "Pool", "forkJoin": "Fj", "mapReducer": "Mr"}
         macro(f"exeTTwo{key[a]}{key[b]}", f"{t2_pct.median():.1f}")
         macro(f"exeTOne{key[a]}{key[b]}", f"{s_pct.median():.1f}")
-    (TABLES / "executors.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
     c1 = comp[(comp.comparison == "executor") & (comp.inference_limit == "1") & (comp.topology == "T2")]
     macro("exeCOneRange", f"{c1.ratio.min():.2f}--{c1.ratio.max():.2f}")
 
@@ -237,25 +216,6 @@ def policy_worker_macros(comp: pd.DataFrame):
 
 # ------------------------------------------------------------------ CPU view
 
-def figure_cpu(camp: pd.DataFrame):
-    fig, axes = plt.subplots(1, 2, figsize=(3.35, 2.0), sharey=True)
-    for ax, topology in zip(axes, ("T1", "T2")):
-        for executor in EXECUTORS:
-            for policy, style in (("fifo", "-"), ("criticalPath", "--")):
-                med = [camp[camp.config_id == cid(topology, executor, policy, w, 4)]
-                       ["cpu_source_lexical_ready_ns"].median() / 1e9 for w in WORKERS]
-                ax.plot(WORKERS, med, style, marker="o", ms=2.2, color=COLORS[executor],
-                        label=f"{SHORT[executor].replace('--', '–')} {'FIFO' if policy == 'fifo' else 'CP'}")
-        ax.set_yscale("log")
-        ax.set_xticks(WORKERS)
-        ax.set_xlabel("workers $p$ (c = 4)")
-        ax.set_title(topology)
-    axes[0].set_ylabel("source lexical analysis\nready after (s, log)")
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, ncol=3, frameon=False, loc="lower center", fontsize=5.5, handlelength=2.2)
-    fig.tight_layout(pad=0.3, w_pad=0.5, rect=(0, 0.16, 1, 1))
-    fig.savefig(FIGURES / "cpu_view.pdf")
-    plt.close(fig)
 
 
 def cpu_macros(camp: pd.DataFrame):
@@ -279,22 +239,6 @@ def cpu_macros(camp: pd.DataFrame):
 
 # ------------------------------------------------------------------ T1 cache
 
-def figure_cache(camp: pd.DataFrame):
-    t1 = camp[camp.topology == "T1"]
-    fig, ax = plt.subplots(figsize=(3.35, 1.35))
-    bins = np.arange(10, 33, 0.5)
-    for limit, label in ((4, "c = 4"), (1, "c = 1")):
-        sub = t1[t1.inference_limit == limit]
-        for hit, color in ((True, "#2a6fdb"), (False, "#e0622a")):
-            ax.hist(sub[sub.hit == hit].s, bins=bins, color=color, alpha=0.75 if limit == 4 else 0.4,
-                    label=f"{label}, cache {'hit' if hit else 'miss'}", histtype="stepfilled", lw=0)
-    ax.set_xlabel("T1 makespan (s), all configurations")
-    ax.set_ylabel("runs")
-    ax.legend(frameon=False, ncol=2, fontsize=5.5, loc="upper center")
-    ax.set_ylim(0, ax.get_ylim()[1] * 1.35)
-    fig.tight_layout(pad=0.3)
-    fig.savefig(FIGURES / "t1_cache.pdf")
-    plt.close(fig)
 
 
 def cache_macros(camp: pd.DataFrame):
@@ -408,6 +352,339 @@ def pilot_macros():
             macro(f"pil{topology}C{name}Spread", f"{s.quantile(0.05):.1f}--{s.quantile(0.95):.1f}")
 
 
+# ------------------------------------------------------------------ non-parametric tests
+# Implemented here (no scipy) so the report builds from pandas/numpy/matplotlib alone.
+# Normal approximation for Mann-Whitney U and chi-square for Kruskal-Wallis, both with tie
+# correction; adequate at 15-30 runs per group.
+
+def _ranks(values: np.ndarray) -> np.ndarray:
+    return pd.Series(values).rank(method="average").to_numpy()
+
+
+def _tie_term(values: np.ndarray) -> float:
+    _, counts = np.unique(values, return_counts=True)
+    return float(np.sum(counts ** 3 - counts))
+
+
+def mann_whitney(x: np.ndarray, y: np.ndarray) -> float:
+    """Two-sided p-value of the Mann-Whitney U test (normal approximation)."""
+    n1, n2 = len(x), len(y)
+    both = np.concatenate([x, y])
+    u = _ranks(both)[:n1].sum() - n1 * (n1 + 1) / 2
+    n = n1 + n2
+    sigma = np.sqrt(n1 * n2 / 12 * ((n + 1) - _tie_term(both) / (n * (n - 1))))
+    z = (abs(u - n1 * n2 / 2) - 0.5) / sigma
+    return float(math.erfc(max(z, 0) / math.sqrt(2)))
+
+
+def cliffs_delta(x: np.ndarray, y: np.ndarray) -> float:
+    """P(y > x) - P(y < x): positive when x tends to be smaller (faster) than y."""
+    diff = np.sign(y[None, :] - x[:, None])
+    return float(diff.mean())
+
+
+def chi2_sf(x: float, df: int) -> float:
+    """Survival function of the chi-square distribution for small integer df."""
+    if df == 1:
+        return math.erfc(math.sqrt(x / 2))
+    if df == 2:
+        return math.exp(-x / 2)
+    if df == 3:
+        return math.erfc(math.sqrt(x / 2)) + math.sqrt(2 * x / math.pi) * math.exp(-x / 2)
+    raise ValueError(df)
+
+
+def kruskal_wallis(groups: list[np.ndarray]) -> float:
+    both = np.concatenate(groups)
+    n = len(both)
+    ranks = _ranks(both)
+    h, start = 0.0, 0
+    for g in groups:
+        r = ranks[start:start + len(g)]
+        h += r.sum() ** 2 / len(g)
+        start += len(g)
+    h = 12 / (n * (n + 1)) * h - 3 * (n + 1)
+    h /= 1 - _tie_term(both) / (n ** 3 - n)
+    return chi2_sf(h, len(groups) - 1)
+
+
+def holm(pvalues) -> np.ndarray:
+    """Holm-Bonferroni adjusted p-values."""
+    p = np.asarray(pvalues, float)
+    order = np.argsort(p)
+    adjusted = np.empty_like(p)
+    running = 0.0
+    for i, idx in enumerate(order):
+        running = max(running, (len(p) - i) * p[idx])
+        adjusted[idx] = min(running, 1.0)
+    return adjusted
+
+
+def runs_of(camp, config, hits_only=False) -> np.ndarray:
+    rows = camp[camp.config_id == config]
+    if hits_only:
+        rows = rows[rows.hit]
+    return rows.s.to_numpy()
+
+
+def statistical_tests(camp: pd.DataFrame, comp: pd.DataFrame, t1cache: pd.DataFrame):
+    """Executor table with MWU/Holm and Cliff's delta; macros for policy, workers and limit.
+
+    T1 tests use cache-hit runs only (about 15 per configuration), because a cache miss is
+    independent of the configuration and would otherwise dominate the rank test.
+    """
+    pairs = [("masterWorker", "forkJoin"), ("masterWorker", "mapReducer"), ("forkJoin", "mapReducer")]
+    cells = [(pol, w) for pol in ("fifo", "criticalPath") for w in WORKERS]
+    # executors at c=4: one family of 24 tests per topology
+    results = {}
+    for topology in ("T1", "T2"):
+        hits = topology == "T1"
+        rows = []
+        for a, b in pairs:
+            for pol, w in cells:
+                x = runs_of(camp, cid(topology, a, pol, w, 4), hits)
+                y = runs_of(camp, cid(topology, b, pol, w, 4), hits)
+                rows.append(dict(pair=(a, b), p=mann_whitney(x, y), delta=cliffs_delta(x, y)))
+        df = pd.DataFrame(rows)
+        df["sig"] = holm(df.p) < 0.05
+        results[topology] = df
+    lines = []
+    old = executor_effects(comp, t1cache)
+    for a, b in pairs:
+        t2 = results["T2"][results["T2"].pair == (a, b)]
+        t1 = results["T1"][results["T1"].pair == (a, b)]
+        e = old[(a, b)]
+        lines.append(f"{SHORT[a]} vs {SHORT[b]} & {e['t2']:+.1f}\\% & {t2.delta.median():+.2f} & "
+                     f"{e['t2sig']}/8 & {int(t2.sig.sum())}/8 & "
+                     f"{e['t1']:+.1f}\\% & {t1.delta.median():+.2f} & {e['t1sig']}/8 & {int(t1.sig.sum())}/8 \\\\")
+    (TABLES / "executors.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    pool = pd.concat([results[t][results[t].pair != ("forkJoin", "mapReducer")] for t in ("T1", "T2")])
+    macro("deltaPoolRange", f"{pool.delta.median():.2f}")
+
+    # policy: FIFO vs critical path, 48 cells, one family
+    rows = []
+    for topology in ("T1", "T2"):
+        for executor in EXECUTORS:
+            for w in WORKERS:
+                for limit in (1, 4):
+                    x = runs_of(camp, cid(topology, executor, "fifo", w, limit), topology == "T1")
+                    y = runs_of(camp, cid(topology, executor, "criticalPath", w, limit), topology == "T1")
+                    rows.append(dict(p=mann_whitney(x, y), delta=cliffs_delta(x, y)))
+    pol = pd.DataFrame(rows)
+    macro("polMwuSig", f"{int((holm(pol.p) < 0.05).sum())}/{len(pol)}")
+    macro("polDelta", f"{pol.delta.abs().median():.2f}")
+
+    # workers: Kruskal-Wallis across p in {4,7,8,16} per (topology, executor, policy, limit), then
+    # Holm-corrected pairwise follow-ups only inside groups the omnibus test flags
+    groups, pairwise = [], []
+    for topology in ("T1", "T2"):
+        for executor in EXECUTORS:
+            for policy in ("fifo", "criticalPath"):
+                for limit in (1, 4):
+                    data = [runs_of(camp, cid(topology, executor, policy, w, limit), topology == "T1")
+                            for w in WORKERS]
+                    groups.append(dict(topology=topology, p=kruskal_wallis(data), data=data))
+    kw = pd.DataFrame(groups)
+    kw["sig"] = holm(kw.p) < 0.05
+    for _, g in kw[kw.sig].iterrows():
+        ps = [mann_whitney(g.data[i], g.data[j]) for i in range(4) for j in range(i + 1, 4)]
+        pairwise += list(holm(ps) < 0.05)
+    for topology in ("T1", "T2"):
+        sub = kw[kw.topology == topology]
+        macro(f"kwSig{topology}", f"{int(sub.sig.sum())}/{len(sub)}")
+    macro("kwPairSig", f"{int(sum(pairwise))}/{len(pairwise)}")
+
+    # client limit: c=1 vs c=4 per cell
+    rows = []
+    for topology in ("T1", "T2"):
+        for executor in EXECUTORS:
+            for policy in ("fifo", "criticalPath"):
+                for w in WORKERS:
+                    x = runs_of(camp, cid(topology, executor, policy, w, 4))
+                    y = runs_of(camp, cid(topology, executor, policy, w, 1))
+                    rows.append(dict(p=mann_whitney(x, y), delta=cliffs_delta(x, y)))
+    lim = pd.DataFrame(rows)
+    macro("limMwuSig", f"{int((holm(lim.p) < 0.05).sum())}/{len(lim)}")
+    macro("limDeltaMin", f"{lim.delta.min():.2f}")
+
+
+def executor_effects(comp: pd.DataFrame, t1cache: pd.DataFrame) -> dict:
+    """Median % reduction and bootstrap-significant counts (T2 paired, T1 within cache strata)."""
+    out = {}
+    for a, b in [("masterWorker", "forkJoin"), ("masterWorker", "mapReducer"), ("forkJoin", "mapReducer")]:
+        t2 = comp[(comp.comparison == "executor") & (comp.topology == "T2") & (comp.inference_limit == "4")
+                  & (comp.label == f"{a} vs {b}")]
+        strat = t1cache[(t1cache.comparison == "executor") & (t1cache.inference_limit == 4)].copy()
+        strat["x"] = strat.a.str.split("-").str[1]
+        strat["y"] = strat.b.str.split("-").str[1]
+        s = strat[((strat.x == a) & (strat.y == b)) | ((strat.x == b) & (strat.y == a))].copy()
+        s["r"] = np.where(s.x == a, s.ratio, 1 / s.ratio)
+        out[(a, b)] = dict(t2=((1 - t2.ratio) * 100).median(), t2sig=int(t2.ci_excludes_1.sum()),
+                           t1=((1 - s.r) * 100).median(), t1sig=int(s.significant.sum()))
+    return out
+
+
+# ------------------------------------------------------------------ figures
+
+LIGHT = {"masterWorker": "#9dbdf0", "forkJoin": "#f2b394", "mapReducer": "#8fd1b8"}
+
+
+def figure_scalability(sp: pd.DataFrame):
+    """Speedup vs workers with 95% CIs, per executor and limit; ideal and efficiency axes."""
+    fig, axes = plt.subplots(2, 1, figsize=(3.35, 3.9), sharex=True)
+    offsets = {"masterWorker": -0.35, "forkJoin": 0.0, "mapReducer": 0.35}
+    for ax, topology in zip(axes, ("T1", "T2")):
+        ax.axhline(4, color="#999999", lw=0.7, ls=":")
+        ax.text(16.6, 4.02, "ideal at $c$=4", ha="right", va="bottom", fontsize=5.3, color="#777")
+        ax.axhline(1, color="#999999", lw=0.6)
+        for executor in EXECUTORS:
+            for limit, marker in ((4, "o"), (1, "s")):
+                for policy, ls in (("fifo", "-"), ("criticalPath", "--")):
+                    v = sp[(sp.topology == topology) & (sp.executor == executor) & (sp.limit == limit)
+                           & (sp.policy == policy)].sort_values("workers")
+                    x = v.workers + offsets[executor] + (0.12 if policy == "criticalPath" else -0.12)
+                    ax.errorbar(x, v.speedup, yerr=[v.speedup - v.low, v.high - v.speedup], fmt=marker + ls,
+                                ms=1.8, lw=0.7, elinewidth=0.5, capsize=0, color=COLORS[executor],
+                                alpha=1 if limit == 4 else 0.6,
+                                label=f"{SHORT[executor].replace('--', chr(8211))} {'FIFO' if policy == 'fifo' else 'CP'}"
+                                if limit == 4 else None)
+        ax.set_xticks(WORKERS)
+        ax.set_xlim(2.8, 17)
+        ax.set_ylim(0, 4.4)
+        ax.set_title(topology + (" (within cache strata)" if topology == "T1" else " (paired rounds)"))
+        ax.set_ylabel("speedup vs sequential")
+        right = ax.twinx()
+        right.set_ylim(0, 4.4 / 4)
+        right.set_ylabel("efficiency at $c$=4")
+        right.grid(False)
+        right.spines["right"].set_visible(True)
+        ax.text(9.5, 2.35, "$c$ = 4", fontsize=6, ha="center")
+        ax.text(9.5, 1.12, "$c$ = 1", fontsize=6, ha="center")
+    axes[1].set_xlabel("workers $p$")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, ncol=3, frameon=False, loc="lower center", fontsize=6, handlelength=2.2)
+    fig.tight_layout(pad=0.3, h_pad=0.6, rect=(0, 0.07, 1, 1))
+    fig.savefig(FIGURES / "scalability.pdf")
+    plt.close(fig)
+
+
+def figure_violins(camp: pd.DataFrame):
+    """Makespan distributions: sequential and each executor at c=1 and c=4 (all p, both policies)."""
+    fig, axes = plt.subplots(2, 1, figsize=(3.35, 2.9))
+    for ax, topology in zip(axes, ("T1", "T2")):
+        t = camp[camp.topology == topology]
+        groups = [("Seq.", t[t.executor == "sequential"].s, "#888888")]
+        for limit in (1, 4):
+            for executor in EXECUTORS:
+                groups.append(({"masterWorker": "Pool", "forkJoin": "Fork-\njoin",
+                                "mapReducer": "Map-\nReduce"}[executor],
+                               t[(t.executor == executor) & (t.inference_limit == limit)].s,
+                               LIGHT[executor] if limit == 1 else COLORS[executor]))
+        parts = ax.violinplot([g[1] for g in groups], showextrema=False, widths=0.8, points=200)
+        for body, (_, _, color) in zip(parts["bodies"], groups):
+            body.set_facecolor(color)
+            body.set_edgecolor("none")
+            body.set_alpha(0.9)
+        for i, (_, values, _) in enumerate(groups, start=1):
+            q1, med, q3 = np.percentile(values, [25, 50, 75])
+            ax.vlines(i, q1, q3, color="black", lw=1.6)
+            ax.scatter(i, med, color="white", s=4, zorder=3, lw=0)
+        ax.set_xticks(range(1, len(groups) + 1), [g[0] for g in groups] if topology == "T2" else [""] * len(groups))
+        ax.set_ylabel(f"{topology} makespan (s)")
+        top = max(g[1].max() for g in groups) * 1.18
+        ax.set_ylim(0, top)
+        for x in (1.5, 4.5):
+            ax.axvline(x, color="#bbbbbb", lw=0.5)
+        ax.text(3, top * 0.97, "$c$ = 1", ha="center", va="top", fontsize=6)
+        ax.text(6, top * 0.97, "$c$ = 4", ha="center", va="top", fontsize=6)
+    fig.tight_layout(pad=0.3, h_pad=0.3)
+    fig.savefig(FIGURES / "violins.pdf")
+    plt.close(fig)
+
+
+def figure_throughput(camp: pd.DataFrame):
+    """Output throughput gain vs concurrent streams against the ideal (linear) line."""
+    series = []
+    for topology, config, marker in (("T1", "masterWorker-fifo-p16", "o"), ("T2", "masterWorker-criticalPath-p16", "s")):
+        cap = load_runs(DATA / "capacity" / f"capacity-{topology.lower()}-q8-runs.csv")
+        pts = {}
+        for streams, df, c in ((1, camp, seq_id(topology)), (4, camp, f"{topology}-{config}-c4"),
+                               (8, cap, f"{topology}-{config}-c8")):
+            rows = df[df.config_id == c]
+            if topology == "T1" and df is camp:
+                rows = rows[rows.hit]
+            pts[streams] = ((rows.ollama_backend_output_tokens / rows.s).median(),
+                            (rows.ollama_backend_output_tokens / (rows.ollama_backend_output_duration_ns / 1e9)).median())
+        series.append((f"{topology}, 4B", COLORS["masterWorker"] if topology == "T1" else COLORS["mapReducer"],
+                       marker, pts))
+    m8 = load_runs(DATA / "models" / "qwen3-8b-runs.csv")
+    m4 = load_runs(DATA / "models" / "qwen3-4b-instruct-runs.csv")
+    for label, df, color in (("T1, 4B (8-bit KV)", m4, "#9dbdf0"), ("T1, 8B (8-bit KV)", m8, COLORS["forkJoin"])):
+        pts = {}
+        for streams, c in ((1, seq_id("T1")), (4, cid("T1", "masterWorker", "fifo", 16, 4))):
+            rows = df[df.config_id == c]
+            pts[streams] = ((rows.ollama_backend_output_tokens / rows.s).median(),
+                            (rows.ollama_backend_output_tokens / (rows.ollama_backend_output_duration_ns / 1e9)).median())
+        series.append((label, color, "^" if "8B" in label else "v", pts))
+    fig, axes = plt.subplots(2, 1, figsize=(3.35, 3.5), sharex=True)
+    axes[0].plot([1, 8], [1, 8], ls=":", color="#999999", lw=0.7)
+    axes[0].text(6.2, 6.8, "ideal", fontsize=6, color="#777", rotation=20)
+    for label, color, marker, pts in series:
+        xs = sorted(pts)
+        axes[0].plot(xs, [pts[x][0] / pts[1][0] for x in xs], marker=marker, ms=2.6, color=color, label=label)
+        axes[1].plot(xs, [pts[x][1] for x in xs], marker=marker, ms=2.6, color=color)
+    axes[0].set_ylabel("workflow output tokens/s\n(relative to 1 stream)")
+    axes[1].set_ylabel("tokens/s per stream")
+    for ax in axes:
+        ax.set_xticks([1, 4, 8])
+    axes[1].set_xlabel("concurrent streams")
+    axes[0].set_ylim(0, 8.4)
+    axes[1].set_ylim(0, 190)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, ncol=2, frameon=False, loc="lower center", fontsize=6, handlelength=1.8)
+    fig.tight_layout(pad=0.3, h_pad=0.6, rect=(0, 0.08, 1, 1))
+    fig.savefig(FIGURES / "throughput.pdf")
+    plt.close(fig)
+
+
+def figure_cpu_box(camp: pd.DataFrame):
+    """When the initial lexical analysis completes, at c=4: box plots per executor, worker band, policy."""
+    fig, axes = plt.subplots(2, 1, figsize=(3.35, 3.5), sharex=True)
+    for ax, topology in zip(axes, ("T1", "T2")):
+        t = camp[(camp.topology == topology) & (camp.inference_limit == 4)]
+        pos, data, colors, ticks, labels = 0, [], [], [], []
+        for executor in EXECUTORS:
+            for band, sel in (("4", t.workers == 4), ("≥7", t.workers >= 7)):
+                for policy in ("fifo", "criticalPath"):
+                    v = t[(t.executor == executor) & sel & (t.policy == policy)].cpu_source_lexical_ready_ns / 1e9
+                    data.append(v.to_numpy())
+                    colors.append(COLORS[executor] if policy == "fifo" else LIGHT[executor])
+                pos += 1
+                ticks.append(pos * 2.4 - 1.2)
+                labels.append(band)
+        positions = []
+        for k in range(len(data) // 2):
+            positions += [k * 2.4 + 0.7, k * 2.4 + 1.7]
+        box = ax.boxplot(data, positions=positions, widths=0.8, patch_artist=True, showfliers=False,
+                         medianprops=dict(color="black", lw=0.8), whiskerprops=dict(lw=0.5),
+                         capprops=dict(lw=0.5), boxprops=dict(lw=0.3))
+        for patch, color in zip(box["boxes"], colors):
+            patch.set_facecolor(color)
+        ax.set_yscale("log")
+        ax.set_xticks([k * 2.4 + 1.2 for k in range(6)], labels)
+        for i, executor in enumerate(EXECUTORS):
+            ax.text(i * 4.8 + 2.4, 2e-4, SHORT[executor].replace("--", "–"), ha="center", fontsize=6.5)
+        for x in (4.8, 9.6):
+            ax.axvline(x, color="#bbbbbb", lw=0.5)
+        ax.set_ylim(8e-5, 300)
+        ax.set_title(topology)
+        ax.set_ylabel("lexical analysis done\nafter (s, log)")
+    axes[1].set_xlabel("workers $p$ (dark: FIFO, light: critical path)")
+    fig.tight_layout(pad=0.3, h_pad=0.6)
+    fig.savefig(FIGURES / "cpu_box.pdf")
+    plt.close(fig)
+
+
 def main():
     for folder in (FIGURES, TABLES):
         folder.mkdir(exist_ok=True)
@@ -418,14 +695,16 @@ def main():
     macro("runsTotal", f"{len(camp):,}")
     macro("runsUsable", f"{int(camp.usable.sum()):,}")
     sp = speedups(camp, t1cache)
-    figure_speedup(sp)
+    figure_scalability(sp)
+    figure_violins(camp)
+    figure_throughput(camp)
+    figure_cpu_box(camp)
     table_speedup(sp, camp)
     limit_macros(comp, t1cache)
     executor_table(comp, t1cache)
+    statistical_tests(camp, comp, t1cache)
     policy_worker_macros(comp)
-    figure_cpu(camp)
     cpu_macros(camp)
-    figure_cache(camp)
     cache_macros(camp)
     capacity_table(camp)
     model_table()
