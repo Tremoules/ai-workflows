@@ -319,8 +319,8 @@ def model_table():
         f"Pool, $p{{=}}16$, $c{{=}}4$ (s) & {a['conc']:.1f} & {b['conc']:.1f} \\\\",
         f"\\textbf{{Speedup}} [95\\% CI] & \\textbf{{{a['sp']['ratio']:.2f}}} {ci(a['sp'])} & "
         f"\\textbf{{{b['sp']['ratio']:.2f}}} {ci(b['sp'])} \\\\",
-        f"Tokens/s per stream, $c{{=}}1 \\to 4$ & {a['s1']:.0f} $\\to$ {a['s4']:.0f} & {b['s1']:.0f} $\\to$ {b['s4']:.0f} \\\\",
-        f"Workflow output tokens/s, $c{{=}}1 \\to 4$ & {a['t1']:.0f} $\\to$ {a['t4']:.0f} & {b['t1']:.0f} $\\to$ {b['t4']:.0f} \\\\",
+        f"Tokens/s per stream, $c{{=}}1{{\\to}}4$ & {a['s1']:.0f} $\\to$ {a['s4']:.0f} & {b['s1']:.0f} $\\to$ {b['s4']:.0f} \\\\",
+        f"Workflow tokens/s, $c{{=}}1{{\\to}}4$ & {a['t1']:.0f} $\\to$ {a['t4']:.0f} & {b['t1']:.0f} $\\to$ {b['t4']:.0f} \\\\",
         f"Output tokens per run & {a['out']:,.0f} & {b['out']:,.0f} \\\\",
         f"Classification accuracy & {a['acc'] * 100:.0f}\\% & {b['acc'] * 100:.0f}\\% \\\\",
     ]
@@ -536,7 +536,7 @@ LIGHT = {"masterWorker": "#9dbdf0", "forkJoin": "#f2b394", "mapReducer": "#8fd1b
 
 def figure_scalability(sp: pd.DataFrame):
     """Speedup vs workers with 95% CIs, per executor and limit; ideal and efficiency axes."""
-    fig, axes = plt.subplots(2, 1, figsize=(3.35, 3.9), sharex=True)
+    fig, axes = plt.subplots(2, 1, figsize=(3.35, 3.4), sharex=True)
     offsets = {"masterWorker": -0.35, "forkJoin": 0.0, "mapReducer": 0.35}
     for ax, topology in zip(axes, ("T1", "T2")):
         ax.axhline(4, color="#999999", lw=0.7, ls=":")
@@ -568,7 +568,7 @@ def figure_scalability(sp: pd.DataFrame):
     axes[1].set_xlabel("workers $p$")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, ncol=3, frameon=False, loc="lower center", fontsize=6, handlelength=2.2)
-    fig.tight_layout(pad=0.3, h_pad=0.6, rect=(0, 0.07, 1, 1))
+    fig.tight_layout(pad=0.3, h_pad=0.6, rect=(0, 0.08, 1, 1))
     fig.savefig(FIGURES / "scalability.pdf")
     plt.close(fig)
 
