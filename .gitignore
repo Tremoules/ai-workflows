@@ -23,3 +23,6 @@ Desktop.ini
 
 # Build output of the final report; the named PDF is the submitted copy.
 /reports/final_report/main.pdf
+
+# Claude configuration
+.claude/
