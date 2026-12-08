@@ -235,6 +235,12 @@ def cpu_macros(camp: pd.DataFrame):
     macro("cpuSum", f"{min(wsum):.1f}--{max(wsum):.1f}")
     cpu_sum = camp[camp.executor != "sequential"].cpu_task_run_wall_sum_ns / 1e6
     macro("cpuTotalMs", f"{cpu_sum.quantile(0.05):.0f}--{cpu_sum.quantile(0.95):.0f}")
+    # per-configuration medians of summed CPU task time and its share of makespan
+    per = camp.assign(ms=camp.cpu_task_run_wall_sum_ns / 1e6,
+                      share=camp.cpu_task_run_wall_sum_ns / camp[MAKESPAN] * 100).groupby("config_id")
+    ms, share = per.ms.median(), per.share.median()
+    macro("cpuMs", f"{np.floor(ms.min()):.0f}--{np.ceil(ms.max()):.0f}")
+    macro("cpuShare", f"{share.min():.3f}--{share.max():.2f}")
 
 
 # ------------------------------------------------------------------ T1 cache
@@ -549,7 +555,7 @@ def figure_scalability(sp: pd.DataFrame):
                            & (sp.policy == policy)].sort_values("workers")
                     x = v.workers + offsets[executor] + (0.12 if policy == "criticalPath" else -0.12)
                     ax.errorbar(x, v.speedup, yerr=[v.speedup - v.low, v.high - v.speedup], fmt=marker + ls,
-                                ms=1.8, lw=0.7, elinewidth=0.5, capsize=0, color=COLORS[executor],
+                                ms=2.4, lw=0.7, elinewidth=0.5, capsize=0, color=COLORS[executor],
                                 alpha=1 if limit == 4 else 0.6,
                                 label=f"{SHORT[executor].replace('--', chr(8211))} {'FIFO' if policy == 'fifo' else 'CP'}"
                                 if limit == 4 else None)
@@ -560,14 +566,14 @@ def figure_scalability(sp: pd.DataFrame):
         ax.set_ylabel("speedup vs sequential")
         right = ax.twinx()
         right.set_ylim(0, 4.4 / 4)
-        right.set_ylabel("efficiency at $c$=4")
+        right.set_ylabel("efficiency $S/c$ at $c$=4")
         right.grid(False)
         right.spines["right"].set_visible(True)
         ax.text(9.5, 2.35, "$c$ = 4", fontsize=6, ha="center")
         ax.text(9.5, 1.12, "$c$ = 1", fontsize=6, ha="center")
     axes[1].set_xlabel("workers $p$")
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, ncol=3, frameon=False, loc="lower center", fontsize=6, handlelength=2.2)
+    fig.legend(handles, labels, ncol=3, frameon=False, loc="lower center", fontsize=6.5, handlelength=2.2)
     fig.tight_layout(pad=0.3, h_pad=0.6, rect=(0, 0.08, 1, 1))
     fig.savefig(FIGURES / "scalability.pdf")
     plt.close(fig)
