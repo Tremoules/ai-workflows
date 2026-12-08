@@ -20,3 +20,6 @@ Desktop.ini
 .env
 .env.*
 !.env.example
+
+# Build output of the final report; the named PDF is the submitted copy.
+/reports/final_report/main.pdf
