@@ -2,7 +2,7 @@
 %% Final report for the PPC project, built on the faculty template (final_template_ppc).
 %% Margins, font size and spacing are the template's; do not change them.
 %%
-%% Build:   python scripts/make_report_assets.py   (figures/ and tables/ from data/)
+%% Build:   python scripts/make_report_assets.py   (figures/combined/ and tables/ from data/)
 %%          latexmk -pdf main.tex
 %%
 \documentclass[sigplan]{acmart}
@@ -118,7 +118,7 @@ These systems modify the server or require a new programming model, and evaluate
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/violins.pdf}
+  \includegraphics[width=\columnwidth]{figures/combined/stacked/violins.pdf}
   \caption{Makespan distributions of all \runsTotal{} runs: sequential (30 runs) and each executor at each limit (240 runs: 4 worker counts $\times$ 2 policies $\times$ 30). Bars: interquartile range; dots: median. T1's two lobes are prompt-cache hits and misses (Section~\ref{sec:backend}).}
   \label{fig:violins}
 \end{figure}
@@ -127,7 +127,7 @@ These systems modify the server or require a new programming model, and evaluate
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/scalability.pdf}
+  \includegraphics[width=\columnwidth]{figures/combined/stacked/scalability.pdf}
   \caption{Scalability: speedup against the sequential baseline by worker count, with 95\% bootstrap CIs, for each executor and policy at \cc1 (squares) and \cc4 (circles). Right axis: inference concurrency efficiency $S/c$ at \cc4. No worker count shows a consistent advantage; the client limit sets the speedup, which reaches half of the ideal.}
   \label{fig:scal}
 \end{figure}
@@ -189,7 +189,7 @@ No exact configuration wins under the declared ranking rule. The lowest observed
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/cpu_box.pdf}
+  \includegraphics[width=\columnwidth]{figures/combined/stacked/cpu_box.pdf}
   \caption{Time until the initial lexical (TF-IDF) analysis completes at \cc4, log scale, with as many workers as request slots (\pp4) and with spare workers ($p\ge7$ pooled; 90 runs per box, 30 at \pp4). Dark: FIFO; light: critical path. Only the pool with spare workers finishes it in milliseconds, alongside the first model requests.}
   \label{fig:cpu}
 \end{figure}
@@ -234,7 +234,7 @@ T2's makespan is \topoCOne$\times$ T1's at \cc1 and \topoCFour$\times$ at \cc4. 
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/throughput.pdf}
+  \includegraphics[width=\columnwidth]{figures/combined/stacked/throughput.pdf}
   \caption{Throughput scaling against the number of concurrent streams. Top: workflow output tokens per second relative to one stream, with the ideal linear line. Bottom: generation rate of each stream. 1 and 4 streams: campaign (T1 cache-hit runs); 8 streams: 8-slot setup; 4B and 8B with an 8-bit KV cache: model comparison.}
   \label{fig:throughput}
 \end{figure}
@@ -298,7 +298,7 @@ The engine, benchmark tooling, data and this report's sources are available at \
 \end{tabular}
 
 \smallskip
-\noindent Results can be reproduced at three levels. (i)~\emph{From the included data}, without a GPU: \texttt{reports/final\_report/data/} holds the per-run summary of every experiment (all \runsTotal{} campaign runs and the follow-ups), and one Python script regenerates every figure, table and number in this report, including the statistical tests, before \texttt{latexmk} builds the PDF. (ii)~\emph{Single runs}: with Go, Ollama and \texttt{qwen3:4b-instruct}, any configuration runs in 15--90\,s; the engine's flags select topology, executor, policy, $p$ and $c$. (iii)~\emph{The full campaign}: the resumable runner re-executes the seeded, randomised schedule (36.5\,h on the host of Section~\ref{sec:method}), and the analysis scripts recompute the comparisons. Absolute times depend on the GPU; the ratios this report draws are within one host. The raw per-task traces (about 7\,GB) are not versioned; rerunning a campaign regenerates them. The engine and scripts have test suites that use fake inference servers and need no GPU.
+\noindent Results can be reproduced at three levels. (i)~\emph{From the included data}, without a GPU: \texttt{reports/final\_report/data/} holds the per-run summary of every experiment (all \runsTotal{} campaign runs and the follow-ups), and one Python script regenerates every figure, table and number in this report, including the statistical tests, before \texttt{latexmk} builds the PDF. (ii)~\emph{Single runs}: with Go, Ollama and \texttt{qwen3:4b-instruct}, any configuration runs in 15--90\,s; the engine's flags select topology, executor, policy, $p$ and $c$. (iii)~\emph{The full campaign}: the resumable runner re-executes the seeded, randomised schedule (36.5\,h on the host of Section~\ref{sec:method}), and the analysis scripts recompute the comparisons. Absolute times depend on the GPU; the ratios this report draws are within one host. The raw per-task traces (about 7\,GB) are not versioned; rerunning a campaign regenerates them. The engine and scripts have test suites that use fake inference servers and need no GPU. For closer inspection, all figures are available individually in the repository (\texttt{reports/final\_report/figures/}) in vector format, including alternative side-by-side layouts for selected plots.
 
 \addvspace{\baselineskip}
 \noindent\textbf{Use of AI tools.} I used Codex and Claude Code to assist with implementation, benchmark tooling, data analysis, report structure, wording and \LaTeX{} formatting. I defined the requirements and experimental design, guided implementation throughout development, reviewed the resulting code against the intended parallel patterns, and verified the reported results against the experimental data.

@@ -336,10 +336,21 @@ cd reports\final_report
 latexmk -pdf main.tex
 ```
 
-`make_report_assets.py` reads only `data/` and regenerates `figures/*.pdf` and
-`tables/*.tex`, including `tables/numbers.tex`, which defines every computed number the
-text quotes. It also runs the statistical tests (bootstrap, Mann–Whitney U, Cliff's δ,
-Kruskal–Wallis with Holm correction).
+`make_report_assets.py` reads only `data/` and regenerates the report's two-panel
+figures, each in two layouts (`figures/combined/side_by_side/` for full width and
+`figures/combined/stacked/` for one column, each as PDF and 300 dpi PNG; `main.tex` picks
+one per figure), and
+`tables/*.tex`, including `tables/numbers.tex`, which defines
+every computed number the text quotes. It also runs the statistical tests (bootstrap,
+Mann–Whitney U, Cliff's δ, Kruskal–Wallis with Holm correction).
+
+For slides, every panel of those figures can also be written as its own slide-sized
+file (16:9, larger fonts, own title and legend), as PDF and 300 dpi PNG, in
+`figures/separate/`. This uses the same data and drawing code and does not touch the tables:
+
+```powershell
+..\..\ai_workflows\.venv\Scripts\python scripts\make_slide_figures.py
+```
 
 To use a new campaign in the report, copy its `runs.csv` and `analysis/` CSVs into
 `data/` under the names listed in

@@ -6,7 +6,10 @@ matplotlib, for example the project's venv:
 
     ..\\..\\ai_workflows\\.venv\\Scripts\\python scripts\\make_report_assets.py
 
-Outputs: figures/*.pdf and tables/*.tex (table bodies plus macros in tables/numbers.tex).
+Outputs: figures/combined/side_by_side/ and figures/combined/stacked/ (each report figure in
+both layouts, as PDF and 300 dpi PNG; main.tex picks one per figure) and tables/*.tex (table bodies plus
+macros in tables/numbers.tex). make_slide_figures.py reuses the draw_* panel functions
+here to write one panel per file, slide-sized, to figures/separate/.
 Every number quoted in main.tex that is not hand-written comes from tables/numbers.tex.
 
 Ratios follow the campaign analyzer (ai_workflows/scripts/analyze-benchmarks.py):
@@ -536,85 +539,82 @@ def executor_effects(comp: pd.DataFrame, t1cache: pd.DataFrame) -> dict:
 
 
 # ------------------------------------------------------------------ figures
+# Every graph is drawn one panel at a time by a draw_* function, so the report's figures
+# (figures/combined/, built here) and the slide panels (figures/separate/, built by
+# make_slide_figures.py) share one drawing code path. k scales marker sizes, line widths
+# and annotation fonts: 1 for the report, larger for slides.
 
 LIGHT = {"masterWorker": "#9dbdf0", "forkJoin": "#f2b394", "mapReducer": "#8fd1b8"}
+COMBINED = FIGURES / "combined"
+TOPOLOGY_TITLES = {"T1": "T1 (within cache strata)", "T2": "T2 (paired rounds)"}
 
 
-def figure_scalability(sp: pd.DataFrame):
-    """Speedup vs workers with 95% CIs, per executor and limit; ideal and efficiency axes."""
-    fig, axes = plt.subplots(2, 1, figsize=(3.35, 3.4), sharex=True)
+def draw_scalability(ax, sp: pd.DataFrame, topology: str, k: float = 1.0,
+                     left_label: bool = True, right_label: bool = True):
+    """Speedup vs workers with 95% CIs, per executor, policy and limit; ideal and efficiency axes."""
     offsets = {"masterWorker": -0.35, "forkJoin": 0.0, "mapReducer": 0.35}
-    for ax, topology in zip(axes, ("T1", "T2")):
-        ax.axhline(4, color="#999999", lw=0.7, ls=":")
-        ax.text(16.6, 4.02, "ideal at $c$=4", ha="right", va="bottom", fontsize=5.3, color="#777")
-        ax.axhline(1, color="#999999", lw=0.6)
-        for executor in EXECUTORS:
-            for limit, marker in ((4, "o"), (1, "s")):
-                for policy, ls in (("fifo", "-"), ("criticalPath", "--")):
-                    v = sp[(sp.topology == topology) & (sp.executor == executor) & (sp.limit == limit)
-                           & (sp.policy == policy)].sort_values("workers")
-                    x = v.workers + offsets[executor] + (0.12 if policy == "criticalPath" else -0.12)
-                    ax.errorbar(x, v.speedup, yerr=[v.speedup - v.low, v.high - v.speedup], fmt=marker + ls,
-                                ms=2.4, lw=0.7, elinewidth=0.5, capsize=0, color=COLORS[executor],
-                                alpha=1 if limit == 4 else 0.6,
-                                label=f"{SHORT[executor].replace('--', chr(8211))} {'FIFO' if policy == 'fifo' else 'CP'}"
-                                if limit == 4 else None)
-        ax.set_xticks(WORKERS)
-        ax.set_xlim(2.8, 17)
-        ax.set_ylim(0, 4.4)
-        ax.set_title(topology + (" (within cache strata)" if topology == "T1" else " (paired rounds)"))
+    ax.axhline(4, color="#999999", lw=0.7 * k, ls=":")
+    ax.text(16.6, 4.02, "ideal at $c$=4", ha="right", va="bottom", fontsize=5.3 * k, color="#777")
+    ax.axhline(1, color="#999999", lw=0.6 * k)
+    for executor in EXECUTORS:
+        for limit, marker in ((4, "o"), (1, "s")):
+            for policy, ls in (("fifo", "-"), ("criticalPath", "--")):
+                v = sp[(sp.topology == topology) & (sp.executor == executor) & (sp.limit == limit)
+                       & (sp.policy == policy)].sort_values("workers")
+                x = v.workers + offsets[executor] + (0.12 if policy == "criticalPath" else -0.12)
+                ax.errorbar(x, v.speedup, yerr=[v.speedup - v.low, v.high - v.speedup], fmt=marker + ls,
+                            ms=2.4 * k, lw=0.7 * k, elinewidth=0.5 * k, capsize=0, color=COLORS[executor],
+                            alpha=1 if limit == 4 else 0.6,
+                            label=f"{SHORT[executor].replace('--', chr(8211))} {'FIFO' if policy == 'fifo' else 'CP'}"
+                            if limit == 4 else None)
+    ax.set_xticks(WORKERS)
+    ax.set_xlim(2.8, 17)
+    ax.set_ylim(0, 4.4)
+    ax.set_title(TOPOLOGY_TITLES[topology])
+    ax.set_xlabel("workers $p$")
+    if left_label:
         ax.set_ylabel("speedup vs sequential")
-        right = ax.twinx()
-        right.set_ylim(0, 4.4 / 4)
+    right = ax.twinx()
+    right.set_ylim(0, 4.4 / 4)
+    if right_label:
         right.set_ylabel("efficiency $S/c$ at $c$=4")
-        right.grid(False)
-        right.spines["right"].set_visible(True)
-        ax.text(9.5, 2.35, "$c$ = 4", fontsize=6, ha="center")
-        ax.text(9.5, 1.12, "$c$ = 1", fontsize=6, ha="center")
-    axes[1].set_xlabel("workers $p$")
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, ncol=3, frameon=False, loc="lower center", fontsize=6.5, handlelength=2.2)
-    fig.tight_layout(pad=0.3, h_pad=0.6, rect=(0, 0.08, 1, 1))
-    fig.savefig(FIGURES / "scalability.pdf")
-    plt.close(fig)
+    right.grid(False)
+    right.spines["right"].set_visible(True)
+    ax.text(9.5, 2.35, "$c$ = 4", fontsize=6 * k, ha="center")
+    ax.text(9.5, 1.12, "$c$ = 1", fontsize=6 * k, ha="center")
 
 
-def figure_violins(camp: pd.DataFrame):
+def draw_violins(ax, camp: pd.DataFrame, topology: str, k: float = 1.0, xlabels: bool = True):
     """Makespan distributions: sequential and each executor at c=1 and c=4 (all p, both policies)."""
-    fig, axes = plt.subplots(2, 1, figsize=(3.35, 2.9))
-    for ax, topology in zip(axes, ("T1", "T2")):
-        t = camp[camp.topology == topology]
-        groups = [("Seq.", t[t.executor == "sequential"].s, "#888888")]
-        for limit in (1, 4):
-            for executor in EXECUTORS:
-                groups.append(({"masterWorker": "Pool", "forkJoin": "Fork-\njoin",
-                                "mapReducer": "Map-\nReduce"}[executor],
-                               t[(t.executor == executor) & (t.inference_limit == limit)].s,
-                               LIGHT[executor] if limit == 1 else COLORS[executor]))
-        parts = ax.violinplot([g[1] for g in groups], showextrema=False, widths=0.8, points=200)
-        for body, (_, _, color) in zip(parts["bodies"], groups):
-            body.set_facecolor(color)
-            body.set_edgecolor("none")
-            body.set_alpha(0.9)
-        for i, (_, values, _) in enumerate(groups, start=1):
-            q1, med, q3 = np.percentile(values, [25, 50, 75])
-            ax.vlines(i, q1, q3, color="black", lw=1.6)
-            ax.scatter(i, med, color="white", s=4, zorder=3, lw=0)
-        ax.set_xticks(range(1, len(groups) + 1), [g[0] for g in groups] if topology == "T2" else [""] * len(groups))
-        ax.set_ylabel(f"{topology} makespan (s)")
-        top = max(g[1].max() for g in groups) * 1.18
-        ax.set_ylim(0, top)
-        for x in (1.5, 4.5):
-            ax.axvline(x, color="#bbbbbb", lw=0.5)
-        ax.text(3, top * 0.97, "$c$ = 1", ha="center", va="top", fontsize=6)
-        ax.text(6, top * 0.97, "$c$ = 4", ha="center", va="top", fontsize=6)
-    fig.tight_layout(pad=0.3, h_pad=0.3)
-    fig.savefig(FIGURES / "violins.pdf")
-    plt.close(fig)
+    t = camp[camp.topology == topology]
+    groups = [("Seq.", t[t.executor == "sequential"].s, "#888888")]
+    for limit in (1, 4):
+        for executor in EXECUTORS:
+            groups.append(({"masterWorker": "Pool", "forkJoin": "Fork-\njoin",
+                            "mapReducer": "Map-\nReduce"}[executor],
+                           t[(t.executor == executor) & (t.inference_limit == limit)].s,
+                           LIGHT[executor] if limit == 1 else COLORS[executor]))
+    parts = ax.violinplot([g[1] for g in groups], showextrema=False, widths=0.8, points=200)
+    for body, (_, _, color) in zip(parts["bodies"], groups):
+        body.set_facecolor(color)
+        body.set_edgecolor("none")
+        body.set_alpha(0.9)
+    for i, (_, values, _) in enumerate(groups, start=1):
+        q1, med, q3 = np.percentile(values, [25, 50, 75])
+        ax.vlines(i, q1, q3, color="black", lw=1.6 * k)
+        ax.scatter(i, med, color="white", s=4 * k * k, zorder=3, lw=0)
+    ax.set_xticks(range(1, len(groups) + 1), [g[0] for g in groups] if xlabels else [""] * len(groups))
+    ax.set_ylabel(f"{topology} makespan (s)")
+    top = max(g[1].max() for g in groups) * 1.18
+    ax.set_ylim(0, top)
+    for x in (1.5, 4.5):
+        ax.axvline(x, color="#bbbbbb", lw=0.5 * k)
+    ax.text(3, top * 0.97, "$c$ = 1", ha="center", va="top", fontsize=6 * k)
+    ax.text(6, top * 0.97, "$c$ = 4", ha="center", va="top", fontsize=6 * k)
 
 
-def figure_throughput(camp: pd.DataFrame):
-    """Output throughput gain vs concurrent streams against the ideal (linear) line."""
+def throughput_series(camp: pd.DataFrame) -> list:
+    """(label, colour, marker, {streams: (workflow tokens/s, tokens/s per stream)}) per series."""
     series = []
     for topology, config, marker in (("T1", "masterWorker-fifo-p16", "o"), ("T2", "masterWorker-criticalPath-p16", "s")):
         cap = load_runs(DATA / "capacity" / f"capacity-{topology.lower()}-q8-runs.csv")
@@ -637,68 +637,132 @@ def figure_throughput(camp: pd.DataFrame):
             pts[streams] = ((rows.ollama_backend_output_tokens / rows.s).median(),
                             (rows.ollama_backend_output_tokens / (rows.ollama_backend_output_duration_ns / 1e9)).median())
         series.append((label, color, "^" if "8B" in label else "v", pts))
-    fig, axes = plt.subplots(2, 1, figsize=(3.35, 3.5), sharex=True)
-    axes[0].plot([1, 8], [1, 8], ls=":", color="#999999", lw=0.7)
-    axes[0].text(6.2, 6.8, "ideal", fontsize=6, color="#777", rotation=20)
+    return series
+
+
+def draw_throughput(ax, series: list, kind: str, k: float = 1.0):
+    """kind 'relative': workflow output tokens/s relative to one stream, with the ideal line;
+    kind 'per_stream': generation rate of each stream."""
+    if kind == "relative":
+        ax.plot([1, 8], [1, 8], ls=":", color="#999999", lw=0.7 * k)
+        ax.text(6.2, 6.8, "ideal", fontsize=6 * k, color="#777", rotation=20)
     for label, color, marker, pts in series:
         xs = sorted(pts)
-        axes[0].plot(xs, [pts[x][0] / pts[1][0] for x in xs], marker=marker, ms=2.6, color=color, label=label)
-        axes[1].plot(xs, [pts[x][1] for x in xs], marker=marker, ms=2.6, color=color)
-    axes[0].set_ylabel("workflow output tokens/s\n(relative to 1 stream)")
-    axes[1].set_ylabel("tokens/s per stream")
-    for ax in axes:
-        ax.set_xticks([1, 4, 8])
-    axes[1].set_xlabel("concurrent streams")
-    axes[0].set_ylim(0, 8.4)
-    axes[1].set_ylim(0, 190)
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, ncol=2, frameon=False, loc="lower center", fontsize=6, handlelength=1.8)
-    fig.tight_layout(pad=0.3, h_pad=0.6, rect=(0, 0.08, 1, 1))
-    fig.savefig(FIGURES / "throughput.pdf")
+        ys = [pts[x][0] / pts[1][0] for x in xs] if kind == "relative" else [pts[x][1] for x in xs]
+        ax.plot(xs, ys, marker=marker, ms=2.6 * k, lw=1.0 * k, color=color, label=label)
+    ax.set_ylabel("workflow output tokens/s\n(relative to 1 stream)" if kind == "relative" else "tokens/s per stream")
+    ax.set_xticks([1, 4, 8])
+    ax.set_xlabel("concurrent streams")
+    ax.set_ylim(0, 8.4 if kind == "relative" else 190)
+
+
+def draw_cpu_box(ax, camp: pd.DataFrame, topology: str, k: float = 1.0, left_label: bool = True):
+    """When the initial lexical analysis completes, at c=4: boxes per executor, worker band, policy."""
+    t = camp[(camp.topology == topology) & (camp.inference_limit == 4)]
+    data, colors, labels = [], [], []
+    for executor in EXECUTORS:
+        for band, sel in (("4", t.workers == 4), ("≥7", t.workers >= 7)):
+            for policy in ("fifo", "criticalPath"):
+                v = t[(t.executor == executor) & sel & (t.policy == policy)].cpu_source_lexical_ready_ns / 1e9
+                data.append(v.to_numpy())
+                colors.append(COLORS[executor] if policy == "fifo" else LIGHT[executor])
+            labels.append(band)
+    positions = []
+    for i in range(len(data) // 2):
+        positions += [i * 2.4 + 0.7, i * 2.4 + 1.7]
+    box = ax.boxplot(data, positions=positions, widths=0.8, patch_artist=True, showfliers=False,
+                     medianprops=dict(color="black", lw=0.8 * k), whiskerprops=dict(lw=0.5 * k),
+                     capprops=dict(lw=0.5 * k), boxprops=dict(lw=0.3 * k))
+    for patch, color in zip(box["boxes"], colors):
+        patch.set_facecolor(color)
+    ax.set_yscale("log")
+    ax.set_xticks([i * 2.4 + 1.2 for i in range(6)], labels)
+    for i, executor in enumerate(EXECUTORS):
+        ax.text(i * 4.8 + 2.4, 2e-4, SHORT[executor].replace("--", "–"), ha="center", fontsize=6.5 * k)
+    for x in (4.8, 9.6):
+        ax.axvline(x, color="#bbbbbb", lw=0.5 * k)
+    ax.set_ylim(8e-5, 300)
+    ax.set_title(topology)
+    ax.set_xlabel("workers $p$ (dark: FIFO, light: critical path)")
+    if left_label:
+        ax.set_ylabel("lexical analysis done\nafter (s, log)")
+
+
+LAYOUTS = ("side_by_side", "stacked")
+
+
+def save_combined(fig, layout: str, name: str):
+    """Vector PDF for the report, plus a 300 dpi PNG for slides and documents."""
+    fig.savefig(COMBINED / layout / f"{name}.pdf")
+    fig.savefig(COMBINED / layout / f"{name}.png", dpi=300)
     plt.close(fig)
+
+
+def figure_scalability(sp: pd.DataFrame):
+    """side_by_side: T1 left, T2 right (full width). stacked: T1 above T2 (one column)."""
+    for layout in LAYOUTS:
+        wide = layout == "side_by_side"
+        fig, axes = plt.subplots(*((1, 2) if wide else (2, 1)), figsize=(7.0, 2.5) if wide else (3.35, 3.4),
+                                 sharex=not wide)
+        for ax, topology in zip(axes, ("T1", "T2")):
+            draw_scalability(ax, sp, topology, left_label=not wide or topology == "T1",
+                             right_label=not wide or topology == "T2")
+        if not wide:
+            axes[0].set_xlabel("")
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(handles, labels, ncol=6 if wide else 3, frameon=False, loc="lower center", fontsize=6.5,
+                   handlelength=2.2)
+        fig.tight_layout(pad=0.3, w_pad=1.2, h_pad=0.6, rect=(0, 0.08, 1, 1))
+        save_combined(fig, layout, "scalability")
+
+
+def figure_violins(camp: pd.DataFrame):
+    """side_by_side: T1 left, T2 right (full width). stacked: T1 above T2 (one column)."""
+    for layout in LAYOUTS:
+        wide = layout == "side_by_side"
+        fig, axes = plt.subplots(*((1, 2) if wide else (2, 1)), figsize=(7.0, 2.2) if wide else (3.35, 2.9))
+        for ax, topology in zip(axes, ("T1", "T2")):
+            draw_violins(ax, camp, topology, xlabels=wide or topology == "T2")
+        fig.tight_layout(pad=0.3, w_pad=1.5, h_pad=0.3)
+        save_combined(fig, layout, "violins")
+
+
+def figure_throughput(camp: pd.DataFrame):
+    """side_by_side: relative gain left, per-stream rate right (full width). stacked: relative gain
+    above per-stream rate (one column). Shared legend below."""
+    series = throughput_series(camp)
+    for layout in LAYOUTS:
+        wide = layout == "side_by_side"
+        fig, axes = plt.subplots(*((1, 2) if wide else (2, 1)), figsize=(7.0, 2.3) if wide else (3.35, 3.5),
+                                 sharex=not wide)
+        draw_throughput(axes[0], series, "relative")
+        draw_throughput(axes[1], series, "per_stream")
+        if not wide:
+            axes[0].set_xlabel("")
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(handles, labels, ncol=4 if wide else 2, frameon=False, loc="lower center",
+                   fontsize=6.5 if wide else 6, handlelength=1.8)
+        fig.tight_layout(pad=0.3, w_pad=1.5, h_pad=0.6, rect=(0, 0.08, 1, 1))
+        save_combined(fig, layout, "throughput")
 
 
 def figure_cpu_box(camp: pd.DataFrame):
-    """When the initial lexical analysis completes, at c=4: box plots per executor, worker band, policy."""
-    fig, axes = plt.subplots(2, 1, figsize=(3.35, 3.5), sharex=True)
-    for ax, topology in zip(axes, ("T1", "T2")):
-        t = camp[(camp.topology == topology) & (camp.inference_limit == 4)]
-        pos, data, colors, ticks, labels = 0, [], [], [], []
-        for executor in EXECUTORS:
-            for band, sel in (("4", t.workers == 4), ("≥7", t.workers >= 7)):
-                for policy in ("fifo", "criticalPath"):
-                    v = t[(t.executor == executor) & sel & (t.policy == policy)].cpu_source_lexical_ready_ns / 1e9
-                    data.append(v.to_numpy())
-                    colors.append(COLORS[executor] if policy == "fifo" else LIGHT[executor])
-                pos += 1
-                ticks.append(pos * 2.4 - 1.2)
-                labels.append(band)
-        positions = []
-        for k in range(len(data) // 2):
-            positions += [k * 2.4 + 0.7, k * 2.4 + 1.7]
-        box = ax.boxplot(data, positions=positions, widths=0.8, patch_artist=True, showfliers=False,
-                         medianprops=dict(color="black", lw=0.8), whiskerprops=dict(lw=0.5),
-                         capprops=dict(lw=0.5), boxprops=dict(lw=0.3))
-        for patch, color in zip(box["boxes"], colors):
-            patch.set_facecolor(color)
-        ax.set_yscale("log")
-        ax.set_xticks([k * 2.4 + 1.2 for k in range(6)], labels)
-        for i, executor in enumerate(EXECUTORS):
-            ax.text(i * 4.8 + 2.4, 2e-4, SHORT[executor].replace("--", "–"), ha="center", fontsize=6.5)
-        for x in (4.8, 9.6):
-            ax.axvline(x, color="#bbbbbb", lw=0.5)
-        ax.set_ylim(8e-5, 300)
-        ax.set_title(topology)
-        ax.set_ylabel("lexical analysis done\nafter (s, log)")
-    axes[1].set_xlabel("workers $p$ (dark: FIFO, light: critical path)")
-    fig.tight_layout(pad=0.3, h_pad=0.6)
-    fig.savefig(FIGURES / "cpu_box.pdf")
-    plt.close(fig)
+    """side_by_side: T1 left, T2 right (full width). stacked: T1 above T2 (one column)."""
+    for layout in LAYOUTS:
+        wide = layout == "side_by_side"
+        fig, axes = plt.subplots(*((1, 2) if wide else (2, 1)), figsize=(7.0, 2.3) if wide else (3.35, 3.5),
+                                 sharey=wide, sharex=not wide)
+        for ax, topology in zip(axes, ("T1", "T2")):
+            draw_cpu_box(ax, camp, topology, left_label=not wide or topology == "T1")
+        if not wide:
+            axes[0].set_xlabel("")
+        fig.tight_layout(pad=0.3, w_pad=1.2, h_pad=0.6)
+        save_combined(fig, layout, "cpu_box")
 
 
 def main():
-    for folder in (FIGURES, TABLES):
-        folder.mkdir(exist_ok=True)
+    for folder in (FIGURES, TABLES, *(COMBINED / layout for layout in LAYOUTS)):
+        folder.mkdir(parents=True, exist_ok=True)
     setup_style()
     camp = load_runs(DATA / "campaign" / "runs.csv")
     comp = pd.read_csv(DATA / "campaign" / "comparisons.csv")
