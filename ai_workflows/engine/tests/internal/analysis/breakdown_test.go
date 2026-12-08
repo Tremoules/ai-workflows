@@ -57,8 +57,10 @@ func TestBreakdownAcrossExecutors(t *testing.T) {
 				if *cpu.TaskRunWallSumNS != s.RunNSByResource["cpu"] || *cpu.TaskRunActiveWallNS > *cpu.TaskRunWallSumNS || *cpu.TaskRunSpanNS < *cpu.TaskRunActiveWallNS {
 					t.Fatalf("CPU sums: %+v", cpu)
 				}
-				if executor == "sequential" && cpu.PeakConcurrentTasks != 1 {
-					t.Fatal("sequential CPU tasks overlapped")
+				// Tiny CPU tasks can measure as zero-length intervals on coarse
+				// clocks (Windows), which the overlap sweep skips, so 0 is valid.
+				if executor == "sequential" && cpu.PeakConcurrentTasks > 1 {
+					t.Fatalf("sequential CPU tasks overlapped: peak=%d", cpu.PeakConcurrentTasks)
 				}
 				if (executor == "sequential") != (cpu.Tasks.Total.ReadyToDispatchNS.Samples == 0) {
 					t.Fatal("dispatch latency availability does not match executor")
