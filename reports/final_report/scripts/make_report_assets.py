@@ -327,6 +327,11 @@ def model_table():
     (TABLES / "models.tex").write_text("\n".join(body) + "\n", encoding="utf-8")
     macro("modStreamKeepFour", f"{a['s4'] / a['s1'] * 100:.0f}")
     macro("modStreamKeepEight", f"{b['s4'] / b['s1'] * 100:.0f}")
+    # extra seconds per run for choosing the 8B, sequentially and at c=4
+    extra_seq, extra_conc = b["seq"] - a["seq"], b["conc"] - a["conc"]
+    macro("modExtraSeq", f"{extra_seq:.1f}")
+    macro("modExtraConc", f"{extra_conc:.1f}")
+    macro("modExtraCut", f"{(1 - extra_conc / extra_seq) * 100:.0f}")
     # 1.7B diagnostic classification
     import json
     key = {x["document_id"]: x["topic_id"] for x in
