@@ -342,7 +342,10 @@ figures, each in two layouts (`figures/combined/side_by_side/` for full width an
 one per figure), and
 `tables/*.tex`, including `tables/numbers.tex`, which defines
 every computed number the text quotes. It also runs the statistical tests (bootstrap,
-Mann–Whitney U, Cliff's δ, Kruskal–Wallis with Holm correction).
+Mann–Whitney U, Cliff's δ, Kruskal–Wallis with Holm correction) and lists every rank test,
+with its configurations, sample sizes, statistic, raw and Holm-adjusted p-value, Cliff's δ
+and decision, in `tables/statistical-tests.csv`. The bootstrap comparisons are in
+`data/campaign/comparisons.csv` and `data/campaign/t1-cache-comparisons.csv`.
 
 For slides, every panel of those figures can also be written as its own slide-sized
 file (16:9, larger fonts, own title and legend), as PDF and 300 dpi PNG, in

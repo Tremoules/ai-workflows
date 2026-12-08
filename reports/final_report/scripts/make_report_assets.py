@@ -7,8 +7,9 @@ matplotlib, for example the project's venv:
     ..\\..\\ai_workflows\\.venv\\Scripts\\python scripts\\make_report_assets.py
 
 Outputs: figures/combined/side_by_side/ and figures/combined/stacked/ (each report figure in
-both layouts, as PDF and 300 dpi PNG; main.tex picks one per figure) and tables/*.tex (table bodies plus
-macros in tables/numbers.tex). make_slide_figures.py reuses the draw_* panel functions
+both layouts, as PDF and 300 dpi PNG; main.tex picks one per figure), tables/*.tex (table
+bodies plus macros in tables/numbers.tex) and tables/statistical-tests.csv (every rank test
+with raw and Holm-adjusted p-values). make_slide_figures.py reuses the draw_* panel functions
 here to write one panel per file, slide-sized, to figures/separate/.
 Every number quoted in main.tex that is not hand-written comes from tables/numbers.tex.
 
@@ -380,15 +381,21 @@ def _tie_term(values: np.ndarray) -> float:
     return float(np.sum(counts ** 3 - counts))
 
 
-def mann_whitney(x: np.ndarray, y: np.ndarray) -> float:
-    """Two-sided p-value of the Mann-Whitney U test (normal approximation)."""
+def mann_whitney_test(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+    """(U of x, two-sided p) of the Mann-Whitney U test: normal approximation with tie and
+    continuity correction, as scipy.stats.mannwhitneyu(method="asymptotic")."""
     n1, n2 = len(x), len(y)
     both = np.concatenate([x, y])
     u = _ranks(both)[:n1].sum() - n1 * (n1 + 1) / 2
     n = n1 + n2
     sigma = np.sqrt(n1 * n2 / 12 * ((n + 1) - _tie_term(both) / (n * (n - 1))))
     z = (abs(u - n1 * n2 / 2) - 0.5) / sigma
-    return float(math.erfc(max(z, 0) / math.sqrt(2)))
+    return float(u), float(math.erfc(max(z, 0) / math.sqrt(2)))
+
+
+def mann_whitney(x: np.ndarray, y: np.ndarray) -> float:
+    """Two-sided p-value of the Mann-Whitney U test (normal approximation)."""
+    return mann_whitney_test(x, y)[1]
 
 
 def cliffs_delta(x: np.ndarray, y: np.ndarray) -> float:
@@ -408,7 +415,8 @@ def chi2_sf(x: float, df: int) -> float:
     raise ValueError(df)
 
 
-def kruskal_wallis(groups: list[np.ndarray]) -> float:
+def kruskal_wallis_test(groups: list[np.ndarray]) -> tuple[float, float]:
+    """(H, p) of the Kruskal-Wallis test with tie correction (chi-square approximation)."""
     both = np.concatenate(groups)
     n = len(both)
     ranks = _ranks(both)
@@ -419,7 +427,11 @@ def kruskal_wallis(groups: list[np.ndarray]) -> float:
         start += len(g)
     h = 12 / (n * (n + 1)) * h - 3 * (n + 1)
     h /= 1 - _tie_term(both) / (n ** 3 - n)
-    return chi2_sf(h, len(groups) - 1)
+    return float(h), chi2_sf(h, len(groups) - 1)
+
+
+def kruskal_wallis(groups: list[np.ndarray]) -> float:
+    return kruskal_wallis_test(groups)[1]
 
 
 def holm(pvalues) -> np.ndarray:
@@ -441,85 +453,199 @@ def runs_of(camp, config, hits_only=False) -> np.ndarray:
     return rows.s.to_numpy()
 
 
-def statistical_tests(camp: pd.DataFrame, comp: pd.DataFrame, t1cache: pd.DataFrame):
-    """Executor table with MWU/Holm and Cliff's delta; macros for policy, workers and limit.
+def fmt_p(p: float) -> str:
+    """p-value for the text: two significant digits, powers of ten below 0.001."""
+    if p >= 0.001:
+        return f"{p:#.2g}"
+    mantissa, exponent = f"{p:.1e}".split("e")
+    return f"{mantissa}{{\\times}}10^{{{int(exponent)}}}"
 
-    T1 tests use cache-hit runs only (about 15 per configuration), because a cache miss is
-    independent of the configuration and would otherwise dominate the rank test.
+
+def mwu_record(family, comparison, topology, x, y, a, b, hits, **where) -> dict:
+    u, p = mann_whitney_test(x, y)
+    return dict(family=family, test="Mann-Whitney U (two-sided, normal approximation)",
+                comparison=comparison, topology=topology, **where, a=a, b=b,
+                runs="T1 cache hits" if hits else "all", n=f"{len(x)}/{len(y)}",
+                statistic_name="U", statistic=u, p_raw=p, cliffs_delta=cliffs_delta(x, y))
+
+
+def finish_family(rows: list[dict]) -> pd.DataFrame:
+    df = pd.DataFrame(rows)
+    df["family_size"] = len(df)
+    df["p_holm"] = holm(df.p_raw)
+    df["significant_holm"] = df.p_holm < 0.05
+    return df
+
+
+def statistical_tests(camp: pd.DataFrame, comp: pd.DataFrame, t1cache: pd.DataFrame):
+    """Rank tests behind the report: executor table, macros for limit, executors, policy and
+    workers, and every test with raw and Holm-adjusted p in tables/statistical-tests.csv.
+
+    Holm families: c=4 vs c=1 (48 cells); executors at c=4 (24 cells per topology);
+    FIFO vs critical path (48 cells); Kruskal-Wallis over p in {4,7,8,16} (24 groups), with
+    six pairwise follow-ups Holm-corrected within each group the omnibus test flags.
+    T1 tests between executors, policies and worker counts use cache-hit runs only (about 15
+    per configuration), because a cache miss is independent of the configuration and would
+    otherwise dominate the rank test.
     """
     pairs = [("masterWorker", "forkJoin"), ("masterWorker", "mapReducer"), ("forkJoin", "mapReducer")]
     cells = [(pol, w) for pol in ("fifo", "criticalPath") for w in WORKERS]
+    families = []
+
+    # client limit: c=4 vs c=1 per cell, all runs
+    rows = []
+    for topology in ("T1", "T2"):
+        for executor in EXECUTORS:
+            for policy in ("fifo", "criticalPath"):
+                for w in WORKERS:
+                    a, b = cid(topology, executor, policy, w, 4), cid(topology, executor, policy, w, 1)
+                    rows.append(mwu_record("limit", "c=4 vs c=1", topology, runs_of(camp, a), runs_of(camp, b),
+                                           a, b, False, executor=executor, policy=policy, workers=w,
+                                           inference_limit="4 vs 1"))
+    lim = finish_family(rows)
+    families.append(lim)
+    macro("limMwuSig", f"{int(lim.significant_holm.sum())}/{len(lim)}")
+    macro("limDeltaMin", f"{lim.cliffs_delta.min():.2f}")
+    macro("limPRaw", fmt_p(lim.p_raw.max()))
+    macro("limPHolm", fmt_p(lim.p_holm.max()))
+
     # executors at c=4: one family of 24 tests per topology
     results = {}
     for topology in ("T1", "T2"):
         hits = topology == "T1"
         rows = []
-        for a, b in pairs:
+        for ea, eb in pairs:
             for pol, w in cells:
-                x = runs_of(camp, cid(topology, a, pol, w, 4), hits)
-                y = runs_of(camp, cid(topology, b, pol, w, 4), hits)
-                rows.append(dict(pair=(a, b), p=mann_whitney(x, y), delta=cliffs_delta(x, y)))
-        df = pd.DataFrame(rows)
-        df["sig"] = holm(df.p) < 0.05
+                a, b = cid(topology, ea, pol, w, 4), cid(topology, eb, pol, w, 4)
+                rows.append(mwu_record(f"executors {topology}", f"{ea} vs {eb}", topology,
+                                       runs_of(camp, a, hits), runs_of(camp, b, hits), a, b, hits,
+                                       executor=f"{ea} vs {eb}", policy=pol, workers=w, inference_limit="4"))
+        df = finish_family(rows)
+        df["pair"] = [(ea, eb) for ea, eb in pairs for _ in cells]
         results[topology] = df
+        families.append(df.drop(columns="pair"))
     lines = []
     old = executor_effects(comp, t1cache)
     for a, b in pairs:
         t2 = results["T2"][results["T2"].pair == (a, b)]
         t1 = results["T1"][results["T1"].pair == (a, b)]
         e = old[(a, b)]
-        lines.append(f"{SHORT[a]} vs {SHORT[b]} & {e['t2']:+.1f}\\% & {t2.delta.median():+.2f} & "
-                     f"{e['t2sig']}/8 & {int(t2.sig.sum())}/8 & "
-                     f"{e['t1']:+.1f}\\% & {t1.delta.median():+.2f} & {e['t1sig']}/8 & {int(t1.sig.sum())}/8 \\\\")
+        lines.append(f"{SHORT[a]} vs {SHORT[b]} & {e['t2']:+.1f}\\% & {t2.cliffs_delta.median():+.2f} & "
+                     f"{e['t2sig']}/8 & {int(t2.significant_holm.sum())}/8 & "
+                     f"{e['t1']:+.1f}\\% & {t1.cliffs_delta.median():+.2f} & {e['t1sig']}/8 & "
+                     f"{int(t1.significant_holm.sum())}/8 \\\\")
     (TABLES / "executors.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
     pool = pd.concat([results[t][results[t].pair != ("forkJoin", "mapReducer")] for t in ("T1", "T2")])
-    macro("deltaPoolRange", f"{pool.delta.median():.2f}")
+    macro("deltaPoolRange", f"{pool.cliffs_delta.median():.2f}")
+    key = {"masterWorker": "Pool", "forkJoin": "Fj", "mapReducer": "Mr"}
+    for topology in ("T1", "T2"):
+        for a, b in pairs[:2]:
+            g = results[topology][results[topology].pair == (a, b)]
+            sig, rest = g[g.significant_holm], g[~g.significant_holm]
+            name = f"exeP{topology}{key[a]}{key[b]}"
+            macro(name + "Max", fmt_p(sig.p_holm.max()) if len(sig) else "--")
+            macro(name + "Min", fmt_p(sig.p_holm.min()) if len(sig) else "--")
+            macro(name + "Rest", fmt_p(rest.p_holm.min()) if len(rest) else "--")
+    t1_rest = results["T1"][(results["T1"].pair != ("forkJoin", "mapReducer")) & ~results["T1"].significant_holm]
+    macro("exePTOneRestMin", fmt_p(t1_rest.p_holm.min()))
 
     # policy: FIFO vs critical path, 48 cells, one family
     rows = []
     for topology in ("T1", "T2"):
+        hits = topology == "T1"
         for executor in EXECUTORS:
             for w in WORKERS:
                 for limit in (1, 4):
-                    x = runs_of(camp, cid(topology, executor, "fifo", w, limit), topology == "T1")
-                    y = runs_of(camp, cid(topology, executor, "criticalPath", w, limit), topology == "T1")
-                    rows.append(dict(p=mann_whitney(x, y), delta=cliffs_delta(x, y)))
-    pol = pd.DataFrame(rows)
-    macro("polMwuSig", f"{int((holm(pol.p) < 0.05).sum())}/{len(pol)}")
-    macro("polDelta", f"{pol.delta.abs().median():.2f}")
+                    a, b = cid(topology, executor, "fifo", w, limit), cid(topology, executor, "criticalPath", w, limit)
+                    rows.append(mwu_record("policy", "fifo vs criticalPath", topology, runs_of(camp, a, hits),
+                                           runs_of(camp, b, hits), a, b, hits, executor=executor,
+                                           policy="fifo vs criticalPath", workers=w, inference_limit=str(limit)))
+    pol = finish_family(rows)
+    families.append(pol)
+    macro("polMwuSig", f"{int(pol.significant_holm.sum())}/{len(pol)}")
+    macro("polDelta", f"{pol.cliffs_delta.abs().median():.2f}")
+    macro("polPHolmMin", fmt_p(pol.p_holm.min()))
+    macro("polRawSig", f"{int((pol.p_raw < 0.05).sum())}")
+    macro("polPRawMin", fmt_p(pol.p_raw.min()))
 
     # workers: Kruskal-Wallis across p in {4,7,8,16} per (topology, executor, policy, limit), then
     # Holm-corrected pairwise follow-ups only inside groups the omnibus test flags
-    groups, pairwise = [], []
+    rows, data = [], []
     for topology in ("T1", "T2"):
+        hits = topology == "T1"
         for executor in EXECUTORS:
             for policy in ("fifo", "criticalPath"):
                 for limit in (1, 4):
-                    data = [runs_of(camp, cid(topology, executor, policy, w, limit), topology == "T1")
-                            for w in WORKERS]
-                    groups.append(dict(topology=topology, p=kruskal_wallis(data), data=data))
-    kw = pd.DataFrame(groups)
-    kw["sig"] = holm(kw.p) < 0.05
-    for _, g in kw[kw.sig].iterrows():
-        ps = [mann_whitney(g.data[i], g.data[j]) for i in range(4) for j in range(i + 1, 4)]
-        pairwise += list(holm(ps) < 0.05)
+                    groups = [runs_of(camp, cid(topology, executor, policy, w, limit), hits) for w in WORKERS]
+                    h, p = kruskal_wallis_test(groups)
+                    data.append(groups)
+                    rows.append(dict(family="workers (Kruskal-Wallis)", test="Kruskal-Wallis (chi-square approximation)",
+                                     comparison="p in {4,7,8,16}", topology=topology, executor=executor,
+                                     policy=policy, workers="4/7/8/16", inference_limit=str(limit),
+                                     a=f"{topology}-{executor}-{policy}-p*-c{limit}", b="",
+                                     runs="T1 cache hits" if hits else "all",
+                                     n="/".join(str(len(g)) for g in groups), statistic_name="H", statistic=h,
+                                     p_raw=p, cliffs_delta=np.nan))
+    kw = finish_family(rows)
+    families.append(kw)
+    pairwise = []
+    for i in np.flatnonzero(kw.significant_holm):
+        g = kw.iloc[i]
+        follow = []
+        for j in range(4):
+            for k in range(j + 1, 4):
+                follow.append(mwu_record(f"workers pairwise: {g.a}", f"p={WORKERS[j]} vs p={WORKERS[k]}",
+                                         g.topology, data[i][j], data[i][k],
+                                         cid(g.topology, g.executor, g.policy, WORKERS[j], g.inference_limit),
+                                         cid(g.topology, g.executor, g.policy, WORKERS[k], g.inference_limit),
+                                         g.topology == "T1", executor=g.executor, policy=g.policy,
+                                         workers=f"{WORKERS[j]} vs {WORKERS[k]}", inference_limit=g.inference_limit))
+        follow = finish_family(follow)
+        families.append(follow)
+        pairwise.append(follow)
     for topology in ("T1", "T2"):
         sub = kw[kw.topology == topology]
-        macro(f"kwSig{topology}", f"{int(sub.sig.sum())}/{len(sub)}")
-    macro("kwPairSig", f"{int(sum(pairwise))}/{len(pairwise)}")
+        macro(f"kwSig{topology}", f"{int(sub.significant_holm.sum())}/{len(sub)}")
+    macro("kwPRest", fmt_p(kw[~kw.significant_holm].p_holm.min()))
+    flagged = kw[kw.significant_holm]
+    pairwise = pd.concat(pairwise) if pairwise else pd.DataFrame(columns=["significant_holm"])
+    macro("kwPairSig", f"{int(pairwise.significant_holm.sum())}/{len(pairwise)}")
+    if len(flagged) == 1:
+        g = flagged.iloc[0]
+        macro("kwFlagH", f"{g.statistic:.1f}")
+        macro("kwFlagP", fmt_p(g.p_holm))
+        sig = pairwise[pairwise.significant_holm].sort_values("p_holm")
+        macro("kwPairP", ", ".join(fmt_p(p) for p in sig.p_holm))
 
-    # client limit: c=1 vs c=4 per cell
-    rows = []
-    for topology in ("T1", "T2"):
-        for executor in EXECUTORS:
+    out = pd.concat(families, ignore_index=True)
+    columns = ["family", "test", "comparison", "topology", "executor", "policy", "workers", "inference_limit",
+               "a", "b", "runs", "n", "statistic_name", "statistic", "p_raw", "family_size", "p_holm",
+               "significant_holm", "cliffs_delta"]
+    out[columns].to_csv(TABLES / "statistical-tests.csv", index=False, float_format="%.6g")
+
+
+def repetition_macros(camp: pd.DataFrame):
+    """Post-hoc check of the 30 rounds: T2 pool-vs-other executor intervals at c=4 (16 cells)
+    recomputed from only the first or only the last ten rounds, against all thirty."""
+    rounds = sorted(camp["round"].unique())
+    stats = {}
+    for label, subset in (("first", rounds[:10]), ("last", rounds[-10:]), ("all", rounds)):
+        half, excl = [], 0
+        for other in ("forkJoin", "mapReducer"):
             for policy in ("fifo", "criticalPath"):
                 for w in WORKERS:
-                    x = runs_of(camp, cid(topology, executor, policy, w, 4))
-                    y = runs_of(camp, cid(topology, executor, policy, w, 1))
-                    rows.append(dict(p=mann_whitney(x, y), delta=cliffs_delta(x, y)))
-    lim = pd.DataFrame(rows)
-    macro("limMwuSig", f"{int((holm(lim.p) < 0.05).sum())}/{len(lim)}")
-    macro("limDeltaMin", f"{lim.delta.min():.2f}")
+                    ref = seconds(camp, cid("T2", "masterWorker", policy, w, 4))
+                    cand = seconds(camp, cid("T2", other, policy, w, 4))
+                    res = paired_ratio(ref[ref.index.isin(subset)], cand[cand.index.isin(subset)])
+                    half.append((res["high"] - res["low"]) / 2 / res["ratio"] * 100)
+                    excl += res["low"] > 1 or res["high"] < 1
+        stats[label] = (float(np.median(half)), excl, len(half))
+    macro("repHalfAll", f"{stats['all'][0]:.1f}")
+    ten = sorted([stats["first"][0], stats["last"][0]])
+    macro("repHalfTen", f"{ten[0]:.1f}--{ten[1]:.1f}")
+    excl_ten = sorted([stats["first"][1], stats["last"][1]])
+    macro("repExclTen", f"{excl_ten[0]}--{excl_ten[1]}")
+    macro("repExclAll", f"{stats['all'][1]}/{stats['all'][2]}")
 
 
 def executor_effects(comp: pd.DataFrame, t1cache: pd.DataFrame) -> dict:
@@ -778,6 +904,7 @@ def main():
     limit_macros(comp, t1cache)
     executor_table(comp, t1cache)
     statistical_tests(camp, comp, t1cache)
+    repetition_macros(camp)
     policy_worker_macros(comp)
     cpu_macros(camp)
     cache_macros(camp)
