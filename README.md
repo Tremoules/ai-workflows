@@ -40,7 +40,7 @@ On one RTX 3080 with `qwen3:4b-instruct` and 4 server slots (details in
 2. **The persistent pool is the best executor**, 2–5% faster than fork–join and
    MapReduce at c = 4, because it never holds a ready request back.
 3. **Policy and worker count do not change makespan.** They do reshape CPU execution
-   by orders of magnitude, but CPU work is under 0.01% of the run.
+   by orders of magnitude, but CPU work is below 0.05% of the run (per-configuration medians).
 4. **More server slots help only a workload that fills them.** At 8 slots and c = 8,
    T2 is 1.21× faster and T1 1.37× slower.
 5. **A larger model gains more from concurrency but stays slower.** At c = 4,

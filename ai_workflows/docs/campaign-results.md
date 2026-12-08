@@ -82,7 +82,7 @@ mapReducer (3 / 8)** on T1 at c = 4 (section 3.1). At c = 1 the executors are in
 
 Both follow from the workflow being inference-bound. At c = 4, 7–22 ready inference
 tasks are typically waiting for a slot. The order of dispatch and the number of CPU
-workers cannot shorten the GPU work, and CPU work is about 0.008% of makespan
+workers cannot shorten the GPU work, and CPU work is below 0.05% of makespan
 (section 4).
 
 ### Ranking
@@ -210,8 +210,8 @@ the direction they share. The conclusions above rest on that shared direction.
 ## 4. CPU/lexical view: large differences that do not reach makespan
 
 Each run executes 50 CPU tasks (lexical preparation, corpus statistics, vectors, pair
-comparisons, term aggregation), totalling **about 4–7 ms of CPU task time per run,
-about 0.008% of makespan**. Measured on their own, these tasks show large,
+comparisons, term aggregation), totalling **about 4–8 ms of CPU task time per run,
+0.005–0.05% of makespan** (per-configuration medians; at most 0.11% in a single run). Measured on their own, these tasks show large,
 significant differences between configurations.
 
 **Clock resolution:** on this Windows host the per-task clock steps by about 0.5 ms, so
